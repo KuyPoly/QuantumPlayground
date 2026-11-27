@@ -20,7 +20,7 @@ export interface GameSettings {
   noise: NoiseSettings;
 }
 
-export const QUBITS = { min: 6, default: 7, max: 10 } as const;
+export const QUBITS = { min: 7, default: 7, max: 10 } as const;
 
 export const NOISE_STRENGTHS: { value: NoiseStrength; label: string }[] = [
   { value: 0.02, label: "Low (2%)" },

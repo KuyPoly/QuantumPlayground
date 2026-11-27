@@ -10,7 +10,7 @@ def test_route_is_placeholder(client: TestClient, game: str) -> None:
     assert response.status_code == 501
 
 
-@pytest.mark.parametrize("n_qubits", [5, 11])
+@pytest.mark.parametrize("n_qubits", [6, 11])
 def test_qubit_range_is_validated(client: TestClient, n_qubits: int) -> None:
     response = client.post("/api/grover", json={"n_qubits": n_qubits})
     assert response.status_code == 422

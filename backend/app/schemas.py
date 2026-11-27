@@ -4,7 +4,7 @@ from enum import Enum
 
 from pydantic import BaseModel, Field
 
-MIN_QUBITS = 6
+MIN_QUBITS = 7
 MAX_QUBITS = 10
 
 

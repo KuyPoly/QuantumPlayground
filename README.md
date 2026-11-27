@@ -1,20 +1,214 @@
 # Quantum Playground
 
-Browser games that teach quantum algorithms by playing them. Each game races the quantum
-algorithm against a classical solver, with ideal and noisy simulation.
+A web-based educational platform that teaches three foundational quantum algorithms through interactive games.
+Players **build and run the quantum algorithm themselves**, watch the probabilities change after every
+operation, race a classical computer, and see how quantum noise damages the result.
 
-| Game | Algorithm |
-|---|---|
-| Treasure Hunt | Grover's search |
-| Secret Code | Bernstein-Vazirani |
-| Melody Detective | Quantum Fourier Transform |
+> **Core principle:** the **user controls** the algorithm, the **backend builds and runs the real Qiskit circuit**
+> on the Qiskit Aer simulator, and the **frontend visualizes** the real results.
 
-- **Frontend:** React + Vite + TypeScript (`frontend/`)
-- **Backend:** FastAPI + Qiskit (`backend/`)
+| Game | Route | Algorithm | What the player controls | Classical competitor |
+|---|---|---|---|---|
+| Treasure Hunt | `/game1` | Grover's search | Oracle, Diffuser, Measure, as many rounds as they like | Linear search (≈ N/2 checks) |
+| Secret Code | `/game2` | Bernstein–Vazirani | H on all, Oracle (one query), Measure, in any order | One query per bit (n queries) |
+| Melody Detective | `/game3` | Quantum Fourier Transform | QFT layers one by one, Swap, Measure | DFT (N²) and FFT (N·log₂N) |
+
+> **Project status:** the base project is set up (routing, setup screen, API skeleton). The games, the Qiskit
+> engine and the noise models are **being built**. See [`backlog.md`](backlog.md) for what is done and what is not.
+> Full spec: [`docs/requirements.md`](docs/requirements.md).
 
 ---
 
-## 1. What to install first
+## Contents
+
+1. [Learning objectives](#learning-objectives) · 2. [How players control the algorithms](#how-players-control-the-algorithms) ·
+3. [Architecture](#architecture) · 4. [How a circuit is executed](#how-a-circuit-is-executed) ·
+5. [Noise simulation](#noise-simulation) · 6. [Quantum vs classical](#quantum-vs-classical) ·
+7. [Project structure](#project-structure) · 8. [Setup](#setup) · 9. [Run](#run) · 10. [Tests](#tests) ·
+11. [API documentation](#api-documentation) · 12. [Adding libraries](#adding-libraries) · 13. [Troubleshooting](#troubleshooting) ·
+14. [Limitations](#limitations) · 15. [Docs](#docs)
+
+---
+
+## Learning objectives
+
+After playing, a user should be able to:
+- explain what each operation (Oracle, Diffuser, Hadamard, controlled-phase, Swap, Measure) does to the state;
+- see **why** Grover needs about (π/4)·√N rounds, and what happens with too few or too many (**overshooting**);
+- see why Bernstein–Vazirani finds an n-bit secret with **one** query, and why the order of operations matters;
+- see how the QFT turns a signal into its frequencies, layer by layer;
+- compare the cost of the quantum and classical approaches as n grows;
+- describe how bit-flip, phase-flip, depolarizing and readout noise affect a quantum algorithm.
+
+## How players control the algorithms
+
+1. **Setup:** choose the match type, the number of qubits (**7 to 10**) and the noise profile.
+2. **Play:** apply operations one at a time. After each one, the probabilities update.
+3. **Measure** whenever you decide. Measuring runs the circuit with shots and shows the counts.
+4. **Undo / Reset** at any time. Wrong but valid choices are allowed, because they teach something:
+   too many Grover rounds lower the target's probability; skipping a Hadamard in BV gives a wrong answer.
+5. **Result:** compare your steps, the classical bot's and the quantum algorithm's, and ideal vs noisy success.
+
+The hidden value (Grover target, BV secret, QFT tune) stays hidden during a match. In **Learn** mode you can
+choose it and watch.
+
+| Match type | Who plays |
+|---|---|
+| You vs Quantum | you (solving it classically by hand) and the quantum algorithm |
+| Bot vs Quantum | the classical algorithm and the quantum algorithm; you watch |
+| You vs Bot vs Quantum | all three, taking turns (you first, then the others are revealed) |
+
+---
+
+## Architecture
+
+```
+ Browser: frontend/ (React + TypeScript)             Server: backend/ (FastAPI + Qiskit + Qiskit Aer)
+┌───────────────────────────────────────┐   POST   ┌───────────────────────────────────────────────┐
+│ Game UI: operation buttons, circuit,   │ ───────▶ │ api/        validate the request              │
+│ probability charts, animations         │ op list  │ engine/<game>.py  build the Qiskit circuit   │
+│                                        │ + noise  │ engine/qiskit_sim.py  run it on Qiskit Aer   │
+│ Records the user's operations in order │          │ engine/noise.py   Aer NoiseModel             │
+│ Counts the user's own steps            │ ◀─────── │ engine/classical.py  classical competitor    │
+│ Shows results, XP, Compare board       │   JSON   │ engine/numpy_sim.py  reference (tests only)  │
+└───────────────────────────────────────┘          └───────────────────────────────────────────────┘
+```
+
+| | Frontend | Backend |
+|---|---|---|
+| Does | UI, user interaction, circuit drawing, charts, animation, explanations, match flow, progress (XP in `localStorage`) | circuit construction, Qiskit Aer execution (ideal and noisy), noise models, classical competitors, validation, tests |
+| Never does | compute quantum probabilities or noise, or show made-up results | store users (there is no database) |
+
+**Qiskit** builds the circuits (Grover oracle and diffuser, BV oracle, QFT layers).
+**Qiskit Aer** simulates them on a classical computer: statevector for the step-by-step probabilities, shots for
+measurement counts, and `NoiseModel` for noise. **No real quantum hardware is used.**
+
+## How a circuit is executed
+
+1. The user clicks an operation (e.g. **Oracle**).
+2. The frontend appends it to the operation list and sends the **whole list** to `POST /api/<game>`
+   (stateless: no per-gate requests, no server session).
+3. The backend validates the request and builds the circuit: `prepare` (start state) + one fragment per operation.
+4. Qiskit Aer computes the **ideal probabilities after each operation**.
+5. On **Measure**, it also runs the circuit with shots, ideal and with the chosen noise model.
+6. The backend runs the classical competitor (if the match includes the bot).
+7. The response contains per-step probabilities, counts, success rates, the noise configuration used, circuit
+   information and game facts. The frontend animates and displays it.
+
+If the backend is not running, the games show *"Start the backend to play"*. There is no fake fallback.
+
+## Noise simulation
+
+All noise is simulated in the backend with a Qiskit Aer `NoiseModel`.
+
+| Channel | Qiskit Aer | Applied to | Effect |
+|---|---|---|---|
+| Ideal | – | – | no noise, the baseline |
+| Bit flip | Pauli X error | gates | \|0⟩ ↔ \|1⟩ by mistake |
+| Phase flip | Pauli Z error | gates | phase changes; breaks interference |
+| Depolarizing | `depolarizing_error` | gates (1- and 2-qubit) | the state becomes more random |
+| Readout | `ReadoutError` | measurements only | the state is right, the reading is wrong |
+
+| Profile | Contents |
+|---|---|
+| Ideal simulator | no noise |
+| Low-noise device | depolarizing + readout, low rates |
+| Noisy device | depolarizing + readout, higher rates |
+| Custom | any combination of the four channels, each low or high |
+
+Rates differ per operation (2-qubit gates are worse than 1-qubit gates; readout has its own rate) and are set
+in one backend config (`backend/app/engine/noise.py`). These are **illustrative profiles**, not a model of a
+specific real device. Step-by-step probabilities are ideal; noise is applied to the final measurement, and the
+result screen shows **ideal vs noisy** for the same circuit.
+
+The Compare board's **Noise tab** shows success vs error rate (from `GET /api/noise`), checked against reference
+values in `docs/requirements.md` section 5.5.
+
+## Quantum vs classical
+
+| | Grover | Bernstein–Vazirani | QFT |
+|---|---|---|---|
+| Quantum step | one oracle call | one oracle call | one gate |
+| Classical step | one chest checked | one query | one DFT/FFT operation |
+| Quantum cost | ≈ (π/4)·√N | 1 | ≈ n²/2 gates |
+| Classical cost | ≈ N/2 (N worst) | n | N² (DFT), N·log₂N (FFT) |
+
+- **Success rate:** quantum = correct shots ÷ shots (default 1024); bot = 100 % (exact); user = 100 % or 0 %.
+- **Winner:** among competitors with the correct answer, the fewest steps wins; tie → quantum.
+- N = 2^n. The classical competitors run in the backend; the user's steps are counted in the frontend.
+
+---
+
+## Project structure
+
+✅ = has working code · 📝 = empty starter file (to be written) · 🆕 = planned file, not created yet · 🗑 = obsolete, will be removed
+
+```
+QuantumPlayground/
+├── README.md, task.md, backlog.md
+├── docs/
+│   ├── requirements.md          ✅ final spec (source of truth)
+│   ├── project-status.md        old status notes (history; superseded by requirements.md)
+│   ├── tech-stack.md            old tech notes (history; superseded by requirements.md)
+│   └── validation.md            🆕 validation results
+├── frontend/                    Vite + React + TypeScript
+│   ├── e2e/smoke.spec.ts        ✅ Playwright smoke test
+│   └── src/
+│       ├── main.tsx             ✅
+│       ├── app/                 ✅ App.tsx, router.ts
+│       ├── pages/
+│       │   ├── home/Home.tsx    ✅
+│       │   └── compare/         ✅ CompareBoard.tsx (basic) · 🆕 NoiseTab.tsx
+│       ├── games/
+│       │   ├── grover/          ✅ GroverGame.tsx (setup only) · 📝 store.ts, components/
+│       │   ├── bv/              ✅ BvGame.tsx (setup only) · 📝 store.ts · 🆕 components/
+│       │   ├── qft/             ✅ QftGame.tsx (setup only) · 📝 store.ts, components/ (incl. VoiceRecorder)
+│       │   └── */sim/           🗑 browser simulators from the old design (quantum results now come from the backend)
+│       └── shared/
+│           ├── api/             ✅ client.ts · 🆕 run.ts (send operations), noise.ts (Noise tab)
+│           ├── sim/             ✅ rng.ts (+ test) · 📝 circuit.ts (drawing model) · 🆕 match.ts · 🗑 noise.ts, qiskitExport.ts
+│           ├── store/           ✅ profile.ts
+│           ├── theme/           ✅ tokens.css, base.css
+│           ├── ui/              ✅ Shell, Link, GameSetup, MatchSelect, QubitPicker, NoiseSelect (to update), ComingSoon (temporary)
+│           │                    📝 ResultModal, CircuitView, Stepper, Intro, Menu, Lamp, audio.ts, format.ts
+│           └── types.ts         ✅ shared types (MatchType, GameSettings, QUBITS, …)
+└── backend/                     FastAPI + Qiskit + Qiskit Aer
+    ├── app/
+    │   ├── main.py              ✅ app, CORS, /api/health, routers
+    │   ├── schemas.py           ✅ base request models (to extend with ops, noise profiles)
+    │   ├── api/                 ✅ grover.py, bv.py, qft.py (return 501 for now) · 🆕 noise.py
+    │   └── engine/
+    │       ├── grover.py        🆕 Grover circuit module
+    │       ├── bv.py            🆕 BV circuit module
+    │       ├── qft.py           🆕 QFT circuit module
+    │       ├── qiskit_sim.py    📝 executor: runs circuits on Qiskit Aer
+    │       ├── noise.py         📝 Aer NoiseModel: channels + profiles
+    │       ├── classical.py     📝 classical competitors
+    │       ├── numpy_sim.py     📝 NumPy reference (tests only)
+    │       └── circuits.py      🗑 replaced by the per-game modules
+    ├── tests/                   ✅ conftest, test_health, test_api · 📝 test_numpy_sim · 🗑 test_vs_qiskit, test_algorithms
+    │                            🆕 test_grover, test_bv, test_qft, test_noise, test_vs_numpy
+    ├── requirements.txt, requirements-dev.txt, pytest.ini
+```
+
+**Where does new code go?**
+
+| I am writing… | Put it in |
+|---|---|
+| A screen or component for one game | `frontend/src/games/<game>/` |
+| Something two or more games use (frontend) | `frontend/src/shared/` |
+| A game's Qiskit circuit | `backend/app/engine/<game>.py` |
+| Running circuits, noise, classical algorithms | `backend/app/engine/` |
+| An API route / request or response model | `backend/app/api/`, `backend/app/schemas.py` |
+| Docs | `docs/` |
+
+Rule: quantum results are computed **only** in `backend/app/engine/`. The frontend never calculates them.
+
+---
+
+## Setup
+
+### What to install first
 
 Install these once on your computer:
 
@@ -29,18 +223,16 @@ Recommended editor: VS Code, with the **Python** and **EditorConfig** extensions
 > **Windows:** when installing Python, tick **"Add python.exe to PATH"**.
 > In the commands below, use `python` instead of `python3`.
 
----
 
-## 2. Get the code
+### Get the code
 
 ```bash
 git clone https://github.com/KuyPoly/QuantumPlayground.git
 cd QuantumPlayground
 ```
 
----
 
-## 3. Set up the frontend
+### Set up the frontend
 
 ```bash
 cd frontend
@@ -56,9 +248,8 @@ Optional, only needed to run the end-to-end tests:
 npx playwright install chromium
 ```
 
----
 
-## 4. Set up the backend
+### Set up the backend
 
 From the project root:
 
@@ -87,9 +278,8 @@ NumPy, Qiskit and Qiskit Aer, plus pytest and httpx for testing.
 When the venv is active, your terminal prompt starts with `(.venv)`.
 **Activate it every time you open a new terminal** to work on the backend.
 
----
 
-## 5. Run the project
+## Run
 
 Use **two terminals**.
 
@@ -109,15 +299,16 @@ npm run dev
 Open http://localhost:5173 in your browser. The frontend forwards any `/api/...` request to
 the backend, so http://localhost:5173/api/health should show `{"status":"ok"}`.
 
----
 
-## 6. Run the tests
+## Tests
+
+The E2E tests and the games need **both** servers running (backend on 8000, frontend on 5173).
 
 ```bash
 # Frontend
 cd frontend
 npm test              # unit tests (Vitest)
-npm run test:e2e      # browser tests (Playwright), starts the dev server itself
+npm run test:e2e      # browser tests (Playwright): start the backend first; it starts the frontend itself
 npm run build         # type-check + production build
 
 # Backend (venv active)
@@ -127,299 +318,21 @@ pytest
 
 ---
 
-## 7. Architecture
+## API documentation
 
-### 7.1 The big picture
+With the backend running, open **http://localhost:8000/docs** (interactive Swagger UI generated by FastAPI).
 
-```
-┌──────────────────────── Browser: frontend/ (React) ────────────────────────┐
-│                                                                            │
-│  app/            routing (App.tsx, router.ts)                              │
-│    │                                                                       │
-│    ├──▶ games/   ONE FOLDER PER GAME, self-contained:                      │
-│    │      grover/   Treasure Hunt     (screen, components, sim, bot,       │
-│    │      bv/       Secret Code        state, styles all inside)           │
-│    │      qft/      Melody Detective                                       │
-│    │                                                                       │
-│    ├──▶ pages/   non-game pages: home/, compare/                           │
-│    │                                                                       │
-│    ▼                                                                       │
-│  shared/         code EVERY game uses                                      │
-│    sim/          noise, circuit model, Qiskit export, seeded random        │
-│    ui/           reusable components (Shell, GameSetup, MatchSelect, ...)  │
-│    store/        player profile (XP, results) saved in localStorage        │
-│    api/          fetch wrapper for the backend                             │
-│    theme/        shared CSS tokens and base styles                         │
-│    types.ts      shared types (MatchType, NoiseSettings, GameSettings)     │
-│                                                                            │
-└──────────────────────────────┬─────────────────────────────────────────────┘
-                               │  HTTP JSON:  /api/grover  /api/bv  /api/qft
-                               ▼
-┌──────────────────────── Server: backend/ (FastAPI) ────────────────────────┐
-│  app/main.py      creates the app, CORS, mounts the routers under /api     │
-│  app/api/         one router per algorithm: reads the request, calls the   │
-│                   engine, returns the response                             │
-│  app/schemas.py   request/response models (validation: 6-10 qubits, ...)   │
-│  app/engine/      the real work: NumPy simulator, Qiskit circuits, Aer     │
-│                   noisy runs, classical solvers                            │
-└────────────────────────────────────────────────────────────────────────────┘
-```
-
-**Who does what**
-
-| Part | Job | Used for |
+| Endpoint | Status | Purpose |
 |---|---|---|
-| `frontend/src/games/<game>/sim/` | Fast simulation in the browser | Live gameplay and animations (instant, works offline) |
-| `backend/app/engine/` | NumPy + Qiskit Aer simulation | Qiskit-checked results, realistic noisy runs, validation for the report |
+| `GET /api/health` | ✅ | backend is up |
+| `POST /api/grover`, `/api/bv`, `/api/qft` | 📝 placeholder (501) | run the user's operations; return per-step probabilities, counts, success rates, noise config, classical result |
+| `GET /api/noise` | 🆕 planned | success vs error rate for the Noise tab |
 
-> Whether a game uses the browser simulator, the backend, or both, is still an open
-> question for the team (see `docs/project-status.md`, section 4). The structure supports both.
-
-### 7.2 Inside one game folder
-
-Every game has the same shape, so once you know one, you know them all:
-
-```
-games/grover/
-├── GroverGame.tsx        entry: the page for /game1 (setup screen, then the game)
-├── store.ts              game state + actions (zustand): start, step, measure, finish
-├── grover.css            this game's styles and accent colour
-├── components/           screen pieces used only by this game
-│   ├── Board.tsx
-│   ├── ArrowView.tsx
-│   ├── CoachCard.tsx
-│   └── RoundsPopup.tsx
-└── sim/                  this game's maths (pure TypeScript, no React)
-    ├── grover.ts         the quantum algorithm
-    ├── grover.test.ts    its tests (add next to the file)
-    └── bot.ts            the classical algorithm (the "bot") + step counter
-```
-
-| Game | Route | Folder | Quantum sim | Bot |
-|---|---|---|---|---|
-| Treasure Hunt | `/game1` | `games/grover/` | `sim/grover.ts` | `sim/bot.ts`: linear search |
-| Secret Code | `/game2` | `games/bv/` | `sim/bv.ts` | `sim/bot.ts`: one query per bit |
-| Melody Detective | `/game3` | `games/qft/` | `sim/qft.ts` | `sim/bot.ts`: DFT and FFT |
-
-### 7.3 How one game works (data flow)
-
-```
- 1. Player opens /game1           app/router.ts → app/App.tsx → games/grover/GroverGame.tsx
- 2. Player picks settings         shared/ui/GameSetup.tsx
-                                  (MatchSelect + QubitPicker + NoiseSelect → GameSettings)
- 3. Player presses Start          GameSettings goes into games/grover/store.ts
- 4. The game runs                 store calls games/grover/sim/grover.ts (quantum)
-                                  and games/grover/sim/bot.ts (classical), with shared/sim/noise.ts
-                                  (or calls the backend through shared/api/client.ts)
- 5. Screen updates                games/grover/components/*.tsx read the store and redraw
- 6. Game ends                     shared/ui/ResultModal.tsx shows user vs bot vs quantum
- 7. Result is saved               shared/store/profile.ts → addResult()  (localStorage)
- 8. Compare page                  pages/compare/CompareBoard.tsx reads the saved results
-```
-
-Every game follows these same 8 steps. Only the simulation and the game screen differ.
-
-### 7.4 Rules (please follow these)
-
-1. **A game folder only imports from itself and from `shared/`.**
-   - A game never imports from another game. If two games need the same code, move it to `shared/`.
-   - `shared/` never imports from `games/`, `pages/` or `app/`.
-2. **`sim/` is pure maths.** No React, no DOM, no `fetch`. Same input → same output.
-   This keeps it easy to unit-test. Use `shared/sim/rng.ts` for randomness, so results can be replayed with a seed.
-3. **Game state lives in the game's `store.ts`** (zustand), not spread across components.
-   Components read from the store and call its actions.
-4. **Use the shared types** in `shared/types.ts` (`MatchType`, `NoiseSettings`, `GameSettings`, `QUBITS`).
-   Don't redefine them per game. The backend mirrors them in `app/schemas.py`. Keep the two in sync.
-5. **Styles:** use the variables in `shared/theme/tokens.css`. A game only overrides its own accent
-   (`--game-accent`) in `games/<game>/<game>.css`. No hard-coded colours.
-6. **Backend:** routes in `app/api/` stay thin (validate, call the engine, return).
-   All the logic goes in `app/engine/`.
-7. **Every new sim/engine function gets a test:** `*.test.ts` next to the file (frontend),
-   or `backend/tests/test_*.py` (backend).
-
-### 7.5 File map
-
-Status: ✅ done (base code), 🟡 started (placeholder that works), ⬜ empty file (to be written)
-
-**App and pages: `frontend/src/`**
-
-| File | What it is for | Status |
-|---|---|---|
-| `main.tsx` | Entry point: loads fonts and styles, renders `App` | ✅ |
-| `app/App.tsx` | Picks the page for the current route | ✅ |
-| `app/router.ts` | Small router: `useRoute()`, `navigate()` | ✅ |
-| `pages/home/Home.tsx` | Home page: game cards + backend online/offline | ✅ |
-| `pages/compare/CompareBoard.tsx` | Compare board: table of saved results | 🟡 |
-| `pages/compare/compare.css` | Compare board styles | ⬜ |
-
-**Treasure Hunt (Grover): `frontend/src/games/grover/`**
-
-| File | What it is for | Status |
-|---|---|---|
-| `GroverGame.tsx` | Game page: setup screen, then the game | 🟡 |
-| `store.ts` | Game state and actions | ⬜ |
-| `grover.css` | Game accent colour and styles | ✅ |
-| `components/Board.tsx` | The 2^n treasure chests | ⬜ |
-| `components/ArrowView.tsx` | Amplitude arrows | ⬜ |
-| `components/CoachCard.tsx` | Step-by-step hints | ⬜ |
-| `components/RoundsPopup.tsx` | Success chance per round, sin²((2k+1)θ) | ⬜ |
-| `sim/grover.ts` | State vector: oracle, diffusion, measure | ⬜ |
-| `sim/bot.ts` | Classical linear search + check counter | ⬜ |
-
-**Secret Code (Bernstein-Vazirani): `frontend/src/games/bv/`**
-
-| File | What it is for | Status |
-|---|---|---|
-| `BvGame.tsx` | Game page: setup screen, then the game | 🟡 |
-| `store.ts` | Game state and actions | ⬜ |
-| `bv.css` | Game accent colour and styles | ✅ |
-| `sim/bv.ts` | State vector: oracle `s·x mod 2`, recover `s` in one query | ⬜ |
-| `sim/bot.ts` | Classical solver: one query per bit (n queries) | ⬜ |
-| `components/` | Add this game's screen pieces here | ⬜ |
-
-**Melody Detective (QFT): `frontend/src/games/qft/`**
-
-| File | What it is for | Status |
-|---|---|---|
-| `QftGame.tsx` | Game page: setup screen, then the game | 🟡 |
-| `store.ts` | Game state and actions | ⬜ |
-| `qft.css` | Game accent colour and styles | ✅ |
-| `components/Waveform.tsx` | Input signal waveform | ⬜ |
-| `components/Spectrum.tsx` | Frequency spectrum (classical vs quantum) | ⬜ |
-| `components/Layers.tsx` | QFT circuit layers, step by step | ⬜ |
-| `components/VoiceRecorder.tsx` | Record the player's voice (microphone) | ⬜ |
-| `sim/qft.ts` | Complex state vector: H, controlled-phase, SWAP | ⬜ |
-| `sim/bot.ts` | Classical DFT and FFT + step counters | ⬜ |
-
-**Shared: `frontend/src/shared/`**
-
-| File | What it is for | Status |
-|---|---|---|
-| `types.ts` | Shared types and constants | ✅ |
-| `sim/noise.ts` | Bit flip, phase flip, depolarizing, readout (all games) | ⬜ |
-| `sim/circuit.ts` | Circuit model (gates + layers) for drawing/exporting | ⬜ |
-| `sim/qiskitExport.ts` | Turn a played circuit into Qiskit code | ⬜ |
-| `sim/rng.ts` (+ test) | Seeded random numbers | ✅ |
-| `store/profile.ts` | XP, rank, results (localStorage) | ✅ |
-| `api/client.ts` | `api.get` / `api.post` to the backend | ✅ |
-| `theme/tokens.css` | Colours, fonts, spacing | ✅ |
-| `theme/base.css` | Base styles: cards, buttons, forms, table | ✅ |
-| `ui/Shell.tsx` | Top bar + page layout | ✅ |
-| `ui/Link.tsx` | Navigation link without page reload | ✅ |
-| `ui/GameSetup.tsx` | Settings panel shown before every game | ✅ |
-| `ui/MatchSelect.tsx` | You vs Quantum / Bot vs Quantum / all three | ✅ |
-| `ui/QubitPicker.tsx` | 6-10 qubits slider | ✅ |
-| `ui/NoiseSelect.tsx` | Noise type + strength | ✅ |
-| `ui/ComingSoon.tsx` | Temporary screen after Start (delete when games are built) | ✅ |
-| `ui/ResultModal.tsx` | End-of-game result: user vs bot vs quantum, ideal vs noisy | ⬜ |
-| `ui/CircuitView.tsx` | Draws a circuit | ⬜ |
-| `ui/Stepper.tsx` | Step back/forward through a circuit | ⬜ |
-| `ui/Intro.tsx` | Story intro screen | ⬜ |
-| `ui/Menu.tsx` | In-game menu | ⬜ |
-| `ui/Lamp.tsx` | Small status light | ⬜ |
-| `ui/audio.ts` | Sound effects (Web Audio API) | ⬜ |
-| `ui/format.ts` | Number/percent formatting | ⬜ |
-
-**Frontend tests: `frontend/e2e/`**
-
-| File | What it is for | Status |
-|---|---|---|
-| `smoke.spec.ts` | Opens every game and presses Start | ✅ |
-
-**Backend: `backend/`**
-
-| File | What it is for | Status |
-|---|---|---|
-| `app/main.py` | App, CORS, `/api/health`, mounts routers | ✅ |
-| `app/schemas.py` | Request/response models | ✅ |
-| `app/api/grover.py` | `POST /api/grover` (returns 501 for now) | 🟡 |
-| `app/api/bv.py` | `POST /api/bv` (returns 501 for now) | 🟡 |
-| `app/api/qft.py` | `POST /api/qft` (returns 501 for now) | 🟡 |
-| `app/engine/numpy_sim.py` | NumPy state vector, step-by-step amplitudes | ⬜ |
-| `app/engine/circuits.py` | Qiskit circuits for Grover, BV, QFT | ⬜ |
-| `app/engine/qiskit_sim.py` | Run circuits on Aer, with noise | ⬜ |
-| `app/engine/noise.py` | Noise models matching the frontend's 5 types | ⬜ |
-| `app/engine/classical.py` | Classical solvers + step counts | ⬜ |
-| `tests/conftest.py` | Shared `client` test fixture | ✅ |
-| `tests/test_health.py`, `tests/test_api.py` | Health + route checks | ✅ |
-| `tests/test_numpy_sim.py` | NumPy simulator tests | ⬜ |
-| `tests/test_algorithms.py` | Grover probability formula, BV returns `s` | ⬜ |
-| `tests/test_vs_qiskit.py` | NumPy and Qiskit agree (ideal case) | ⬜ |
-
-### 7.6 How to build a game (checklist)
-
-Work inside `games/<game>/`, in this order:
-
-1. **Quantum sim** in `sim/<game>.ts` + `sim/<game>.test.ts`. Get the maths right and tested first.
-2. **Bot** in `sim/bot.ts`, with a step counter. Test the counts.
-3. **Noise**: make the sim accept `NoiseSettings` and use `shared/sim/noise.ts`.
-4. **Store** in `store.ts`: holds the settings, the current state and actions (start, step, measure, finish).
-5. **Screens** in `components/`: then replace `<ComingSoon>` in `<Game>Game.tsx` with the real game.
-6. **Result**: show `shared/ui/ResultModal.tsx` and call `useProfile().addResult(...)`.
-7. **Backend (optional)**: engine function in `backend/app/engine/`, wire it in `backend/app/api/<game>.py`,
-   add tests in `backend/tests/`.
-8. **E2E**: extend `frontend/e2e/smoke.spec.ts` to play through the game.
-
-### 7.7 Where does new code go? (quick answer)
-
-| I am writing... | Put it in |
-|---|---|
-| Anything that belongs to one game | `frontend/src/games/<game>/` |
-| ...a screen piece for that game | `frontend/src/games/<game>/components/` |
-| ...maths or the bot for that game | `frontend/src/games/<game>/sim/` |
-| Something two or more games use | `frontend/src/shared/` |
-| A non-game page | `frontend/src/pages/<page>/` + a route in `app/router.ts` and `app/App.tsx` |
-| A new API endpoint | `backend/app/api/` (+ models in `backend/app/schemas.py`) |
-| Backend simulation/Qiskit logic | `backend/app/engine/` |
-| Docs, report notes | `docs/` |
-
-### 7.8 Folder tree
-
-```
-QuantumPlayground/
-├── frontend/
-│   ├── public/                 static assets (favicon)
-│   ├── e2e/                    Playwright browser tests
-│   ├── src/
-│   │   ├── main.tsx
-│   │   ├── app/                App.tsx, router.ts
-│   │   ├── games/
-│   │   │   ├── grover/         Treasure Hunt     (GroverGame, store, css, components/, sim/)
-│   │   │   ├── bv/             Secret Code       (BvGame, store, css, sim/)
-│   │   │   └── qft/            Melody Detective  (QftGame, store, css, components/, sim/)
-│   │   ├── pages/
-│   │   │   ├── home/           Home.tsx
-│   │   │   └── compare/        CompareBoard.tsx
-│   │   └── shared/
-│   │       ├── api/            backend client
-│   │       ├── sim/            noise, circuit, qiskitExport, rng
-│   │       ├── store/          profile
-│   │       ├── theme/          tokens.css, base.css
-│   │       ├── ui/             reusable components
-│   │       └── types.ts
-│   ├── index.html
-│   ├── package.json
-│   ├── vite.config.ts          dev server + /api proxy to :8000
-│   ├── vitest.config.ts
-│   └── playwright.config.ts
-├── backend/
-│   ├── app/
-│   │   ├── main.py
-│   │   ├── schemas.py
-│   │   ├── api/                grover.py, bv.py, qft.py
-│   │   └── engine/             numpy_sim, circuits, qiskit_sim, noise, classical
-│   ├── tests/
-│   ├── pytest.ini
-│   ├── requirements.txt
-│   └── requirements-dev.txt
-└── docs/
-    ├── project-status.md       requirements and open questions
-    └── tech-stack.md           stack and roadmap
-```
+Request/response details: `docs/requirements.md` section 6.
 
 ---
 
-## 8. Adding libraries
+## Adding libraries
 
 ```bash
 # Frontend
@@ -437,9 +350,8 @@ pip install <package>
 After pulling changes from teammates, re-run `npm install` and/or
 `pip install -r requirements-dev.txt` in case new libraries were added.
 
----
 
-## 9. Troubleshooting
+## Troubleshooting
 
 | Problem | Fix |
 |---|---|
@@ -454,9 +366,19 @@ Do **not** commit `node_modules/`, `.venv/`, `dist/` or `.env`. These are alread
 
 ---
 
+## Limitations
+
+- Everything is a **classical simulation** of quantum circuits with Qiskit Aer. No real quantum hardware is used.
+- Device profiles are **illustrative**, not a model of a specific machine.
+- The games **need the backend running**; there is no offline mode.
+- Step-by-step probabilities are ideal; noise is applied to the final measurement.
+- Voice input is loaded directly into the simulated state; on real hardware, loading data is expensive, so the game
+  does not claim a real speed-up.
+- Maximum 10 qubits; noisy runs of large circuits (especially Grover) can be slow.
+
 ## Docs
 
-- [Task plan (who does what)](task.md)
+- [Requirements (source of truth)](docs/requirements.md)
 - [Backlog (every task, with status)](backlog.md)
-- [Project status and requirements](docs/project-status.md)
-- [Tech stack and architecture](docs/tech-stack.md)
+- [Task division (who does what)](task.md)
+- Older notes, kept for history: [project-status](docs/project-status.md), [tech-stack](docs/tech-stack.md)
