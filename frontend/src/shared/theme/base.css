@@ -1,0 +1,199 @@
+/* Global base styles and shared components. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  line-height: 1.5;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  margin: 0 0 var(--space-3);
+}
+
+a {
+  color: var(--color-primary);
+}
+
+.muted {
+  color: var(--color-muted);
+}
+
+/* Shell */
+.shell__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-3) var(--space-6);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+}
+.shell__brand {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.shell__nav {
+  display: flex;
+  gap: var(--space-4);
+  flex: 1;
+}
+.shell__nav a {
+  color: var(--color-muted);
+  text-decoration: none;
+}
+.shell__nav a.is-active {
+  color: var(--color-text);
+  font-weight: 700;
+}
+.shell__profile {
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+.shell__main {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: var(--space-8) var(--space-6);
+}
+
+/* Cards and layout */
+.card {
+  display: block;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-6);
+  box-shadow: var(--shadow);
+  color: inherit;
+}
+.card--link {
+  text-decoration: none;
+  transition: transform 0.15s;
+}
+.card--link:hover {
+  transform: translateY(-2px);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-6);
+}
+.hero {
+  margin-bottom: var(--space-8);
+}
+.tag {
+  display: inline-block;
+  margin-bottom: var(--space-2);
+  padding: 2px var(--space-2);
+  border-radius: 999px;
+  background: var(--color-bg);
+  color: var(--game-accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+/* Buttons */
+.btn {
+  font: inherit;
+  font-weight: 700;
+  padding: var(--space-2) var(--space-6);
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+.btn--primary {
+  background: var(--game-accent);
+  border-color: var(--game-accent);
+  color: var(--color-primary-text);
+}
+
+/* Forms */
+.setup {
+  display: grid;
+  gap: var(--space-6);
+  max-width: 720px;
+}
+.field {
+  display: grid;
+  gap: var(--space-2);
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.field legend,
+.field__label {
+  display: grid;
+  gap: var(--space-1);
+  font-weight: 700;
+  margin-bottom: var(--space-2);
+}
+.field select {
+  font: inherit;
+  padding: var(--space-2);
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+}
+.choice-list {
+  display: grid;
+  gap: var(--space-2);
+}
+.choice {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.choice.is-selected {
+  border-color: var(--game-accent);
+}
+.choice span {
+  grid-column: 2;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+/* Table */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table th,
+.table td {
+  text-align: left;
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* Backend status */
+.status {
+  margin-top: var(--space-8);
+}
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-muted);
+}
+.dot--online {
+  background: var(--color-success);
+}
+.dot--offline {
+  background: var(--color-danger);
+}

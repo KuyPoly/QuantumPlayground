@@ -1,0 +1,1 @@
+// QFT game state (zustand).

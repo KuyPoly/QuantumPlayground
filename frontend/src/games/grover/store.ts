@@ -1,0 +1,1 @@
+// Grover game state (zustand).
