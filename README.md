@@ -456,5 +456,7 @@ Do **not** commit `node_modules/`, `.venv/`, `dist/` or `.env`. These are alread
 
 ## Docs
 
+- [Task plan (who does what)](task.md)
+- [Backlog (every task, with status)](backlog.md)
 - [Project status and requirements](docs/project-status.md)
 - [Tech stack and architecture](docs/tech-stack.md)
