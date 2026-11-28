@@ -1,12 +1,16 @@
 """Tests for engine/grover.py"""
 
+import sys
 from math import asin, sin, sqrt
+from pathlib import Path
 
 import numpy as np
 import pytest
 from qiskit.quantum_info import Statevector
 
-from backend.app.engine.games import grover
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.engine.games import grover
 
 N_QUBITS = 7
 
@@ -96,3 +100,7 @@ def test_rejects_bad_input():
         grover.prepare(N_QUBITS, 128)
     with pytest.raises(ValueError):
         grover.apply("oracle", N_QUBITS, -1)
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__]))
