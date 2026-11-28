@@ -1,0 +1,147 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { RunResponse } from "../../shared/api/run";
+import { DEFAULT_SETTINGS } from "../../shared/types";
+import { gridCols } from "./components/Board";
+import { hintFor } from "./components/CoachCard";
+import { canApply, measuredChest, roundChances, targetChance, useGrover } from "./store";
+
+// The backend isn't called: run() is a mock that answers with a response shaped like the real one.
+const run = vi.hoisted(() => vi.fn());
+vi.mock("../../shared/api/run", () => ({ createRunner: () => run }));
+
+function fakeResponse(body: { ops: string[]; target: number }): RunResponse {
+  const probs = (p: number) => Array.from({ length: 128 }, (_, i) => (i === body.target ? p : (1 - p) / 127));
+  const measured = body.ops.includes("measure");
+  return {
+    steps: body.ops.map((op, i) => ({ op, probabilities: probs(0.1 * (i + 1)) })),
+    final: { ideal: { probabilities: probs(0.5), counts: {} }, noisy: null },
+    success_rate: { ideal: 0.5, noisy: null },
+    answer: measured ? body.target.toString(2).padStart(7, "0") : "",
+    classical: null,
+    noise: { profile: "ideal", channels: [], parameters: {} },
+    circuit: { depth: 0, gate_counts: {}, num_qubits: 7, diagram: null },
+    meta: { N: 128, theta: 0.0885, optimal_rounds: 8, max_ops: 48 },
+  };
+}
+
+const lastOps = () => run.mock.lastCall?.[0].ops;
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+beforeEach(() => {
+  run.mockReset();
+  run.mockImplementation(async (body) => fakeResponse(body));
+  useGrover.getState().configure(DEFAULT_SETTINGS);
+});
+
+describe("Grover store", () => {
+  it("a match picks a hidden target in range and asks for the starting state", async () => {
+    useGrover.getState().begin("match");
+    const { target } = useGrover.getState();
+    expect(target).toBeGreaterThanOrEqual(0);
+    expect(target).toBeLessThan(128);
+    expect(lastOps()).toEqual([]);
+    await flush();
+    expect(useGrover.getState().response).not.toBeNull();
+  });
+
+  it("learn mode waits for the player to pick, then locks the target once play starts", async () => {
+    const g = useGrover.getState();
+    g.begin("learn");
+    expect(useGrover.getState().target).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+
+    g.pickTarget(37);
+    await flush();
+    g.apply("oracle");
+    g.pickTarget(5); // ignored: play has started
+    expect(useGrover.getState().target).toBe(37);
+  });
+
+  it("sends the whole op list on every change; undo and reset shorten it", async () => {
+    const g = useGrover.getState();
+    g.begin("match");
+    await flush();
+    g.apply("oracle");
+    g.apply("diffuser");
+    expect(lastOps()).toEqual(["oracle", "diffuser"]);
+    g.undo();
+    expect(lastOps()).toEqual(["oracle"]);
+    g.reset();
+    expect(lastOps()).toEqual([]);
+  });
+
+  it("buttons wait for the backend's first answer", () => {
+    useGrover.getState().begin("match");
+    useGrover.getState().apply("oracle"); // no response yet
+    expect(useGrover.getState().ops).toEqual([]);
+  });
+
+  it("allows nothing after measure", async () => {
+    const g = useGrover.getState();
+    g.begin("match");
+    await flush();
+    g.apply("measure");
+    g.apply("oracle");
+    expect(useGrover.getState().ops).toEqual(["measure"]);
+  });
+
+  it("stops at the backend's op limit, keeping room for measure", async () => {
+    useGrover.getState().begin("match");
+    await flush();
+    const s = { ...useGrover.getState(), ops: Array(47).fill("oracle") };
+    expect(canApply(s, "diffuser")).toBe(false);
+    expect(canApply(s, "measure")).toBe(true);
+  });
+
+  it("shows the backend error message", async () => {
+    run.mockRejectedValueOnce(new Error("Start the backend to play"));
+    useGrover.getState().begin("match");
+    await flush();
+    expect(useGrover.getState().error).toBe("Start the backend to play");
+  });
+
+  it("a failed click is undone, and Try again resends", async () => {
+    const g = useGrover.getState();
+    g.begin("match");
+    await flush();
+    run.mockRejectedValueOnce(new Error("Start the backend to play"));
+    g.apply("oracle");
+    await flush();
+    expect(useGrover.getState().ops).toEqual([]); // back to the last real result
+
+    useGrover.getState().retry();
+    await flush();
+    expect(useGrover.getState().error).toBeNull();
+    expect(lastOps()).toEqual([]);
+  });
+
+  it("reads chances and the measured chest from the response", async () => {
+    const g = useGrover.getState();
+    g.begin("learn");
+    g.pickTarget(37);
+    await flush();
+    g.apply("oracle");
+    g.apply("diffuser");
+    g.apply("measure");
+    await flush();
+    const s = useGrover.getState();
+    expect(targetChance(s)).toBe(0.5);
+    expect(roundChances(s)).toEqual([0.2]); // only after the diffuser step
+    expect(measuredChest(s)).toBe(37);
+  });
+});
+
+describe("Grover view helpers", () => {
+  it("lays chests out in the squarest grid", () => {
+    expect(gridCols(7)).toBe(16); // 16 × 8
+    expect(gridCols(10)).toBe(32); // 32 × 32
+  });
+
+  it("coach spots too few, best and too many rounds, and doesn't judge without the backend", () => {
+    const base = { mode: "learn" as const, picked: true, lastOp: "diffuser", optimal: 8, chance: 0.5, measured: null, target: 3, size: 128 };
+    expect(hintFor({ ...base, rounds: 3 }).kicker).toBe("Round 3 of 8");
+    expect(hintFor({ ...base, rounds: 8 }).kicker).toContain("best stop");
+    expect(hintFor({ ...base, rounds: 10 }).kicker).toContain("overshoot");
+    expect(hintFor({ ...base, rounds: 1, optimal: null }).kicker).toBe("Round 1");
+  });
+});
