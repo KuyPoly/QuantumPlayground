@@ -12,7 +12,7 @@ from qiskit import QuantumCircuit
 from qiskit.circuit.library import QFTGate
 from qiskit.quantum_info import Operator, Statevector
 
-from app.engine import qft
+from backend.app.engine.games import qft
 
 RNG = np.random.default_rng(1234)
 

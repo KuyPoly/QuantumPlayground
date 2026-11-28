@@ -85,17 +85,38 @@ def bv_classical(n: int, secret: str) -> dict:
     }
 
 
-def dft_classical(samples: list[float]) -> dict:
+def _fourier_samples(samples: list[float], ignore_dc: bool) -> list[float]:
+    if not samples or not all(math.isfinite(value) for value in samples):
+        raise ValueError("Samples must contain at least one value and all values must be finite.")
+    scale = max(abs(value) for value in samples)
+    if scale == 0:
+        return samples
+    offset = samples[0] / scale if ignore_dc else 0.0
+    return [value / scale - offset for value in samples]
+
+
+def _dominant_frequency(spectrum: list[complex], ignore_dc: bool) -> int:
+    # Real samples have mirrored bins. Represent each pair by the lower bin.
+    start = int(ignore_dc)
+    magnitudes = [abs(value) for value in spectrum[start : len(spectrum) // 2 + 1]]
+    peak = max(magnitudes, default=0.0)
+    if peak == 0.0:
+        return 0
+    return next(
+        k for k, magnitude in enumerate(magnitudes, start)
+        if math.isclose(magnitude, peak, rel_tol=1e-10)
+    )
+
+
+def dft_classical(samples: list[float], *, ignore_dc: bool = False) -> dict:
     """
     Calculate the Discrete Fourier Transform using the direct method.
 
     Returns the index of the strongest frequency component and
     the theoretical operation count N^2.
     """
+    samples = _fourier_samples(samples, ignore_dc)
     n = len(samples)
-
-    if n < 1:
-        raise ValueError("Samples must contain at least one value.")
 
     # Direct DFT: X[k] = sum(x[j] * e^(-2πijk/N))
     spectrum = []
@@ -107,29 +128,21 @@ def dft_classical(samples: list[float]) -> dict:
         )
         spectrum.append(value)
 
-    # Find the frequency with the greatest magnitude.
-    dominant_frequency = max(
-        range(n),
-        key=lambda k: abs(spectrum[k])
-    )
-
     return {
-        "answer": str(dominant_frequency),
+        "answer": str(_dominant_frequency(spectrum, ignore_dc)),
         "steps": n * n,
     }
 
 
-def fft_classical(samples: list[float]) -> dict:
+def fft_classical(samples: list[float], *, ignore_dc: bool = False) -> dict:
     """
     Calculate the Discrete Fourier Transform using radix-2 FFT.
 
     Returns the index of the strongest frequency component and
     the theoretical operation count N * log2(N).
     """
+    samples = _fourier_samples(samples, ignore_dc)
     n = len(samples)
-
-    if n < 1:
-        raise ValueError("Samples must contain at least one value.")
 
     if n & (n - 1) != 0:
         raise ValueError("FFT requires the number of samples to be a power of 2.")
@@ -171,12 +184,7 @@ def fft_classical(samples: list[float]) -> dict:
 
         size *= 2
 
-    dominant_frequency = max(
-        range(n),
-        key=lambda k: abs(spectrum[k])
-    )
-
     return {
-        "answer": str(dominant_frequency),
-        "steps": n * int(math.log2(n)),
+        "answer": str(_dominant_frequency(spectrum, ignore_dc)),
+        "steps": n * bits,
     }

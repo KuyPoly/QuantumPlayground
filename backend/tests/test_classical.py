@@ -3,6 +3,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import numpy as np
 import pytest
 
 from app.engine.classical import grover_classical
@@ -143,3 +144,21 @@ def test_fft_empty_samples():
 
     with pytest.raises(ValueError):
         fft_classical([])
+
+
+@pytest.mark.parametrize("n", [7, 8, 10])
+def test_fourier_competitors_agree_on_tones_and_operation_counts(n):
+    size = 2**n
+    phase = 2 * np.pi * np.arange(size) / size
+    samples = 0.8 * np.sin(13 * phase) + 0.25 * np.cos(5 * phase)
+    expected = str(np.abs(np.fft.rfft(samples)).argmax())
+    assert dft_classical(samples.tolist()) == {"answer": expected, "steps": size**2}
+    assert fft_classical(samples.tolist()) == {"answer": expected, "steps": size * n}
+
+
+def test_fourier_competitors_break_equal_note_ties_and_can_ignore_dc():
+    phase = 2 * np.pi * np.arange(128) / 128
+    samples = (2 + np.cos(5 * phase) + np.cos(20 * phase)).tolist()
+    for competitor in (dft_classical, fft_classical):
+        assert competitor(samples)["answer"] == "0"
+        assert competitor(samples, ignore_dc=True)["answer"] == "5"
