@@ -2,13 +2,13 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { GameId, MatchType, NoiseType } from "../types";
+import type { GameId, MatchType, NoiseProfile } from "../types";
 
 export interface MatchResult {
   game: GameId;
   match: MatchType;
   qubits: number;
-  noise: NoiseType;
+  noise: NoiseProfile;
   /** Steps or queries used by each competitor that took part. */
   steps: { user?: number; bot?: number; quantum?: number };
   won: boolean;
