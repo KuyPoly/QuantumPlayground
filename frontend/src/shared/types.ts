@@ -5,13 +5,15 @@ export type GameId = "grover" | "bv" | "qft";
 /** Who competes in a match. "bot" is the classical algorithm. */
 export type MatchType = "user-quantum" | "bot-quantum" | "user-bot-quantum";
 
-export type NoiseType = "none" | "bit-flip" | "phase-flip" | "depolarizing" | "readout";
+export type NoiseProfile = "ideal" | "low-noise" | "noisy" | "custom";
+export type NoiseChannel = "bit-flip" | "phase-flip" | "depolarizing" | "readout";
+export type NoiseLevel = "low" | "high";
 
-export type NoiseStrength = 0.02 | 0.05 | 0.1;
-
+/** Same shape the backend's resolve_noise(profile, channels, level) takes. */
 export interface NoiseSettings {
-  type: NoiseType;
-  strength: NoiseStrength;
+  profile: NoiseProfile;
+  channels: NoiseChannel[]; // only used when profile is "custom"
+  level: NoiseLevel; // only used when profile is "custom"
 }
 
 export interface GameSettings {
@@ -22,18 +24,23 @@ export interface GameSettings {
 
 export const QUBITS = { min: 7, default: 7, max: 10 } as const;
 
-export const NOISE_STRENGTHS: { value: NoiseStrength; label: string }[] = [
-  { value: 0.02, label: "Low (2%)" },
-  { value: 0.05, label: "Medium (5%)" },
-  { value: 0.1, label: "High (10%)" },
+export const NOISE_PROFILES: { value: NoiseProfile; label: string }[] = [
+  { value: "ideal", label: "Ideal" },
+  { value: "low-noise", label: "Low-noise" },
+  { value: "noisy", label: "Noisy" },
+  { value: "custom", label: "Custom" },
 ];
 
-export const NOISE_TYPES: { value: NoiseType; label: string }[] = [
-  { value: "none", label: "None (ideal)" },
-  { value: "bit-flip", label: "Bit flip (X)" },
-  { value: "phase-flip", label: "Phase flip (Z)" },
-  { value: "depolarizing", label: "Depolarizing (X, Y or Z)" },
-  { value: "readout", label: "Readout error" },
+export const NOISE_CHANNELS: { value: NoiseChannel; label: string; description: string }[] = [
+  { value: "bit-flip", label: "Bit flip (X)", description: "0 and 1 swap by mistake" },
+  { value: "phase-flip", label: "Phase flip (Z)", description: "the sign flips, which breaks interference" },
+  { value: "depolarizing", label: "Depolarizing", description: "random X, Y or Z error" },
+  { value: "readout", label: "Readout", description: "the reading is wrong, the state is fine" },
+];
+
+export const NOISE_LEVELS: { value: NoiseLevel; label: string }[] = [
+  { value: "low", label: "Low (0.1% / 1% / 1%)" },
+  { value: "high", label: "High (1% / 5% / 5%)" },
 ];
 
 export const MATCH_TYPES: { value: MatchType; label: string; description: string }[] = [
@@ -45,5 +52,5 @@ export const MATCH_TYPES: { value: MatchType; label: string; description: string
 export const DEFAULT_SETTINGS: GameSettings = {
   match: "bot-quantum",
   qubits: QUBITS.default,
-  noise: { type: "none", strength: 0.05 },
+  noise: { profile: "ideal", channels: [], level: "low" },
 };
