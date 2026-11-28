@@ -4,13 +4,12 @@ import { useState } from "react";
 import ComingSoon from "../../shared/ui/ComingSoon";
 import GameSetup from "../../shared/ui/GameSetup";
 import type { GameSettings } from "../../shared/types";
-import "./qft.css";
 
 export default function QftGame() {
   const [settings, setSettings] = useState<GameSettings | null>(null);
 
   return (
-    <div className="qft">
+    <div className="theme-qft">
       {settings ? (
         <ComingSoon settings={settings} onBack={() => setSettings(null)} />
       ) : (

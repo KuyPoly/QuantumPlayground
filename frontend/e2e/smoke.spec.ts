@@ -9,7 +9,7 @@ test("home lists the three games and each opens its setup screen", async ({ page
 
   for (const title of ["Treasure Hunt", "Secret Code", "Melody Detective"]) {
     await page.goto("/");
-    await page.locator(".card--link", { hasText: title }).click();
+    await page.getByRole("main").getByRole("link", { name: new RegExp(title) }).click();
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
     await page.getByRole("button", { name: "Start", exact: true }).click();
     // Treasure Hunt has its play screen (intro first); the other games are still placeholders.

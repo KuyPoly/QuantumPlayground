@@ -18,13 +18,15 @@ interface Props {
 /** Columns for the squarest grid: 2^ceil(n/2) (e.g. 7 qubits → 16 × 8). */
 export const gridCols = (n: number) => 2 ** Math.ceil(n / 2);
 
+const NOTE = "absolute inset-x-0 bottom-1.5 m-0 text-center text-[13px] text-glass-t";
+
 export default function Board({ n, probabilities, target, measured, hidden, onPick }: Props) {
   const size = 2 ** n;
 
   return (
-    <div className="board-wrap">
+    <div className="relative grid h-[clamp(200px,62vw,45vh)] sm:h-[60vh] flex-none place-items-center bg-glass-2 px-3 pt-3 pb-[30px] [container-type:size] lg:h-auto lg:min-h-0 lg:flex-1">
       <div
-        className={`board${onPick ? " picking" : ""}`}
+        className={`board grid grid-cols-[repeat(var(--cols),minmax(0,1fr))] gap-1${onPick ? " [&>.chest]:cursor-pointer [&>.chest:hover]:outline-2 [&>.chest:hover]:-outline-offset-2 [&>.chest:hover]:outline-white" : ""}`}
         style={{ "--cols": gridCols(n), "--rows": size / gridCols(n) } as CSSProperties}
         role="group"
         aria-label={`${size} chests`}
@@ -32,22 +34,22 @@ export default function Board({ n, probabilities, target, measured, hidden, onPi
         {Array.from({ length: size }, (_, i) => {
           const p = probabilities[i] ?? 0;
           const rel = hidden ? 0 : Math.sqrt(p); // absolute √p scale: small chances stay visible, overshoot dims the target
-          const cls = ["chest", i === target && "target", i === measured && "measured"].filter(Boolean).join(" ");
+          const cls = ["chest", i === target && "target", i === measured && "measured", i === measured && i === target && "z-10 motion-safe:animate-pop"].filter(Boolean).join(" ");
           const label = `Chest ${i} (${bin(i, n)})${hidden ? "" : `: ${pct(p)}`}${i === target ? ", treasure" : ""}`;
           const style = { "--rel": rel.toFixed(4), "--p": (hidden ? 0 : p).toFixed(4) } as CSSProperties;
           return onPick ? (
             <button key={i} className={cls} style={style} aria-label={label} title={label} onClick={() => onPick(i)} />
           ) : (
             <span key={i} className={cls} style={style} aria-label={label} title={label}>
-              {!hidden && p >= 0.01 && <i className="pbar" />}
+              {!hidden && p >= 0.01 && <i className={`absolute bottom-[3px] left-1/2 h-[calc(var(--p)*(100%-6px))] w-[max(2px,14%)] -translate-x-1/2 rounded-xs transition-[height] duration-500 ease-out ${i === target ? "bg-target" : "bg-white"}`} />}
             </span>
           );
         })}
       </div>
       {hidden && measured === null && (
-        <p className="board-note">Probabilities hidden, like on real hardware. Count your rounds.</p>
+        <p className={NOTE}>Probabilities hidden, like on real hardware. Count your rounds.</p>
       )}
-      {onPick && <p className="board-note pick">Click a chest to hide the treasure there.</p>}
+      {onPick && <p className={NOTE}>Click a chest to hide the treasure there.</p>}
     </div>
   );
 }

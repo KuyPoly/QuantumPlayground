@@ -13,13 +13,13 @@ const noop = () => {};
 
 describe("shared UI", () => {
   it("CircuitView renders tokens and the empty state", () => {
-    expect(renderToString(createElement(CircuitView, { tokens: [{ label: "Oracle" }, { label: "Measure", on: true }], note: "1 oracle call" }))).toContain("tok on");
+    expect(renderToString(createElement(CircuitView, { tokens: [{ label: "Oracle" }, { label: "Measure", on: true }], note: "1 oracle call" }))).toMatch(/class="[^"]*tok on[^"]*">Measure/);
     expect(renderToString(createElement(CircuitView, { tokens: [], empty: "empty circuit" }))).toContain("empty circuit");
   });
 
   it("Stepper marks done, now and next", () => {
     const html = renderToString(createElement(Stepper, { steps: ["Mark", "Boost", "Measure"], current: 1 }));
-    expect(html).toContain("tk done");
+    expect(html.match(/<svg/g)).toHaveLength(1); // one ✓ for the done step
     expect(html).toContain('aria-current="step"');
   });
 
@@ -41,6 +41,6 @@ describe("shared UI", () => {
 
   it("Menu and Lamp render", () => {
     expect(renderToString(createElement(Menu, { game: "grover", title: "Treasure Hunt", subtitle: "Grover", onBack: noop, onHelp: noop }))).toContain("Treasure Hunt");
-    expect(renderToString(createElement(Lamp, { state: "ok", label: "Correct" }))).toContain("lamp ok");
+    expect(renderToString(createElement(Lamp, { state: "ok", label: "Correct" }))).toContain('aria-label="Correct"');
   });
 });

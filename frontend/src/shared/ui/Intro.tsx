@@ -1,7 +1,6 @@
 // Shared UI: Intro. "How to play" dialog shown before a game: the steps, the goal, then Learn or Start match.
 
 import { useEffect, useRef, type ReactNode } from "react";
-import "./ui.css";
 
 export interface IntroStep {
   /** Keyboard shortcut shown on the card, e.g. "1". */
@@ -40,36 +39,47 @@ export default function Intro({ title, sub, steps, goal, rule, onStart, onLearn,
   }, [onClose]);
 
   return (
-    <div className="ov">
-      <div className="mbox" role="dialog" aria-modal="true" aria-labelledby="qp-intro-title">
-        <h2 id="qp-intro-title">{title}</h2>
-        <p className="sub">{sub}</p>
-        <ol className="how">
-          {steps.map((s) => (
-            <li key={s.key}>
-              <div className="top">
-                <span className="kbd">{s.key}</span>
-                <b>{s.name}</b>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-[#0e2a36]/60 p-4 motion-safe:animate-fade sm:p-6">
+      <div
+        className="flex max-h-[calc(100dvh-32px)] w-full max-w-[980px] flex-col gap-4 overflow-auto rounded-[18px] border-4 border-wood-d bg-paper p-5 text-ink shadow-[0_8px_0_rgb(60_35_10/0.4)] motion-safe:animate-rise sm:p-6"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="qp-intro-title"
+      >
+        <h2 id="qp-intro-title" className="m-0 text-[26px] leading-tight font-bold">
+          {title}
+        </h2>
+        <p className="-mt-2 mb-0 text-ink-soft">{sub}</p>
+        <ol className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-4">
+          {steps.map((s, i) => (
+            <li
+              key={s.key}
+              className="flex flex-col gap-1.5 rounded-xl border-2 border-opt-line bg-opt p-3.5 motion-safe:animate-rise"
+              style={{ animationDelay: `${i * 60}ms`, animationFillMode: "backwards" }}
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="grid size-8 flex-none place-items-center rounded-full bg-ink font-display text-base font-bold text-gold-l" title={`Key ${s.key}`}>{s.key}</span>
+                <span className="min-w-0 leading-tight">
+                  <b className="block font-display text-[17px] font-bold">{s.name}</b>
+                  <span className="block text-xs text-ink-soft">{s.gate}</span>
+                </span>
               </div>
-              <span className="gate">{s.gate}</span>
-              <h5>What it does</h5>
-              <p>{s.does}</p>
-              <h5>What you learn</h5>
-              <p className="learn">{s.learn}</p>
+              <p className="m-0 mt-1 text-[14px]">{s.does}</p>
+              <p className="m-0 rounded-lg bg-chip px-2.5 py-1.5 text-[13px] text-ink"><b className="font-display font-semibold">You learn:</b> {s.learn}</p>
             </li>
           ))}
         </ol>
-        <div className="goal">
-          <span>Goal</span>
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 rounded-xl border-2 border-gold-d bg-gold-l px-4 py-2.5">
+          <span className="font-display text-[14px] font-bold">Goal</span>
           <div>{goal}</div>
           {rule !== undefined && (
             <>
-              <span>Turns</span>
+              <span className="font-display text-[14px] font-bold">Turns</span>
               <div>{rule}</div>
             </>
           )}
         </div>
-        <div className="mfoot">
+        <div className="flex items-center justify-end gap-3">
           <button className="btn ghost big" onClick={onLearn}>
             Learn
           </button>

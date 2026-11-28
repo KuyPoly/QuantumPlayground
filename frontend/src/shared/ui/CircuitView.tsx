@@ -2,7 +2,6 @@
 
 import type { ReactNode } from "react";
 import type { CircuitToken } from "../sim/circuit";
-import "./ui.css";
 
 interface Props {
   tokens: CircuitToken[];
@@ -14,19 +13,19 @@ interface Props {
 
 export default function CircuitView({ tokens, empty = "empty", note }: Props) {
   return (
-    <div className="ribbon" aria-label="Circuit">
-      <span className="lab">Circuit</span>
+    <div className="glass flex h-10 flex-none items-center gap-1.5 overflow-hidden px-3 text-xs whitespace-nowrap" aria-label="Circuit">
+      <span className="mr-1 font-display text-[13px] font-semibold text-gold-l">Circuit</span>
       {tokens.length === 0 ? (
-        <span className="muted">{empty}</span>
+        <span className="text-glass-t">{empty}</span>
       ) : (
         tokens.map((t, i) => (
-          <span key={i} className={t.on ? "tok on" : "tok"}>
+          <span key={i} className={`motion-safe:animate-rise ${t.on ? "tok on" : "tok"}`}>
             {t.label}
           </span>
         ))
       )}
-      <span className="sp" />
-      {note !== undefined && <span className="muted">{note}</span>}
+      <span className="flex-1" />
+      {note !== undefined && <span className="text-glass-t">{note}</span>}
     </div>
   );
 }

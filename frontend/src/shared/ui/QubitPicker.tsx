@@ -7,20 +7,24 @@ interface Props {
   onChange: (value: number) => void;
 }
 
+const OPTIONS = Array.from({ length: QUBITS.max - QUBITS.min + 1 }, (_, i) => QUBITS.min + i);
+
 export default function QubitPicker({ value, onChange }: Props) {
   return (
-    <label className="field">
-      <span className="field__label">
-        Qubits: <strong>{value}</strong> (N = {2 ** value})
-      </span>
-      <input
-        type="range"
-        min={QUBITS.min}
-        max={QUBITS.max}
-        step={1}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-      />
-    </label>
+    <fieldset className="m-0 border-0 p-0">
+      <legend className="mb-1.5 font-display text-lg font-bold">2. How many qubits?</legend>
+      <div className="grid grid-cols-4 gap-2">
+        {OPTIONS.map((n) => (
+          <label key={n} className="opt items-center text-center">
+            <input type="radio" name="qubits" value={n} checked={n === value} onChange={() => onChange(n)} className="sr-only" />
+            <b className="font-display text-xl leading-tight font-bold sm:text-lg">
+              {n}
+              <span className="hidden sm:inline"> qubits</span>
+            </b>
+            <span className="font-math text-[13px] text-ink-soft">N = {2 ** n}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
