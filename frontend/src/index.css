@@ -132,7 +132,8 @@
     @apply relative mx-auto mt-4 w-full max-w-xl rounded-2xl border-4 border-wood-d bg-[#d39550] px-6 py-2.5 text-center font-display text-[clamp(22px,3.2vw,34px)] leading-tight font-bold text-[#4a2a10];
     box-shadow: 0 5px 0 rgb(90 55 20 / 0.45);
   }
-  .sign::before, .sign::after { @apply absolute -top-4 h-4 w-1 bg-ink-soft content-['']; }
+  /* The two ropes hang from the top of the screen down to the sign (no gap above). */
+  .sign::before, .sign::after { @apply absolute w-1 bg-ink-soft content-['']; top: -100vh; height: 100vh; }
   .sign::before { left: 22%; }
   .sign::after { right: 22%; }
 
