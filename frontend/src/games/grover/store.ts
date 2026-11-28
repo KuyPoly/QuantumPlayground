@@ -122,9 +122,19 @@ export function canApply(s: View, op: GroverOp): boolean {
   return s.ops.length < maxOps(s) - 1; // keep room for the final measure
 }
 
-/** Probabilities of the current state, straight from the backend. */
-// Optional chaining: P-4 is not merged yet, so don't crash if `final` comes back partly empty.
-export const probabilities = (s: View): number[] => s.response?.final?.ideal?.probabilities ?? [];
+/**
+ * Probabilities of the current state, from the backend. Mid-game they are in the last step;
+ * final.ideal is only filled after measure. With no ops yet the state is H on every qubit, which the
+ * backend returns no step for: every chest has 1/N (N from the backend's meta).
+ */
+export function probabilities(s: View): number[] {
+  const r = s.response;
+  if (!r) return [];
+  const p = r.steps.at(-1)?.probabilities ?? r.final.ideal?.probabilities;
+  if (p) return p;
+  const size = Number(r.meta.N);
+  return size > 0 ? Array(size).fill(1 / size) : [];
+}
 
 /** The target's probability now, or null if unknown. */
 export function targetChance(s: View): number | null {

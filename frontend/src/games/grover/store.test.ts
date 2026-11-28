@@ -12,11 +12,13 @@ vi.mock("../../shared/api/run", () => ({ createRunner: () => run }));
 function fakeResponse(body: { ops: string[]; target: number }): RunResponse {
   const probs = (p: number) => Array.from({ length: 128 }, (_, i) => (i === body.target ? p : (1 - p) / 127));
   const measured = body.ops.includes("measure");
+  // Like the real executor: measure adds no step, and final/answer stay null until measure.
+  const steps = body.ops.filter((op) => op !== "measure").map((op, i) => ({ op, probabilities: probs(0.1 * (i + 1)) }));
   return {
-    steps: body.ops.map((op, i) => ({ op, probabilities: probs(0.1 * (i + 1)) })),
-    final: { ideal: { probabilities: probs(0.5), counts: {} }, noisy: null },
-    success_rate: { ideal: 0.5, noisy: null },
-    answer: measured ? body.target.toString(2).padStart(7, "0") : "",
+    steps,
+    final: { ideal: measured ? { probabilities: steps.at(-1)?.probabilities ?? probs(1 / 128), counts: {} } : null, noisy: null },
+    success_rate: { ideal: 0.5, noisy: null }, // only read after measure
+    answer: measured ? body.target.toString(2).padStart(7, "0") : null,
     classical: null,
     noise: { profile: "ideal", channels: [], parameters: {} },
     circuit: { depth: 0, gate_counts: {}, num_qubits: 7, diagram: null },
@@ -115,6 +117,18 @@ describe("Grover store", () => {
     expect(lastOps()).toEqual([]);
   });
 
+  it("shows the starting state before any op and the last step mid-game", async () => {
+    const g = useGrover.getState();
+    g.begin("learn");
+    g.pickTarget(37);
+    await flush();
+    expect(targetChance(useGrover.getState())).toBeCloseTo(1 / 128); // no steps yet: uniform from meta.N
+    g.apply("oracle");
+    await flush();
+    expect(targetChance(useGrover.getState())).toBe(0.1); // final.ideal is null before measure
+    expect(measuredChest(useGrover.getState())).toBeNull();
+  });
+
   it("reads chances and the measured chest from the response", async () => {
     const g = useGrover.getState();
     g.begin("learn");
@@ -125,7 +139,7 @@ describe("Grover store", () => {
     g.apply("measure");
     await flush();
     const s = useGrover.getState();
-    expect(targetChance(s)).toBe(0.5);
+    expect(targetChance(s)).toBe(0.2); // the last step's probabilities (the diffuser)
     expect(roundChances(s)).toEqual([0.2]); // only after the diffuser step
     expect(measuredChest(s)).toBe(37);
   });
