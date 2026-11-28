@@ -17,6 +17,8 @@ export interface CoachState {
   measured: string | null;
   /** Whether the current op order reads the secret, and why (explain.ts). */
   verdict: Verdict;
+  /** You vs Quantum: the player solves it classically, then quantum runs by itself. */
+  solving?: { asked: number; guess: string | null };
 }
 
 interface Hint {
@@ -28,6 +30,22 @@ interface Hint {
 
 export function hintFor(s: CoachState): Hint {
   const chance = s.chance === null ? "" : ` Chance of reading the secret: ${pct(s.chance)}.`;
+
+  if (s.solving) {
+    const { asked, guess } = s.solving;
+    const qs = `${asked} question${asked === 1 ? "" : "s"}`;
+    if (guess === null)
+      return asked === 0
+        ? { kicker: "Your turn", title: "Crack the code by asking", body: `Pick some bits and press Ask. Each answer is just one bit of information, so pinning down a ${s.n}-bit code takes ${s.n} questions.`, next: <>Tip: ask about <b>one bit at a time</b></> }
+        : { kicker: qs, title: asked < s.n ? "Keep asking" : "You can know every bit now", body: asked < s.n ? `${s.n - asked} more single-bit question${s.n - asked === 1 ? "" : "s"} would pin down the rest.` : "If each question picked a different single bit, every answer is one bit of the code.", next: <>Type your guess and press <b>Lock in guess</b></> };
+    if (s.measured === null)
+      return { kicker: "Quantum's turn", title: "Quantum is on the simulator", body: "It runs H all, Oracle, H all: one oracle call for the whole code." };
+    return {
+      kicker: "Revealed",
+      title: guess === s.secret ? "You cracked it" : "Your guess was off",
+      body: `The code was ${s.secret}. You asked ${qs}; quantum asked 1.`,
+    };
+  }
 
   if (s.measured !== null) {
     const cracked = s.measured === s.secret;

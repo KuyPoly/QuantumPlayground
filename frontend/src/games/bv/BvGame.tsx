@@ -14,8 +14,9 @@ import Stepper from "../../shared/ui/Stepper";
 import CodeLock from "./components/CodeLock";
 import CoachCard from "./components/CoachCard";
 import ProbChart from "./components/ProbChart";
+import QuestionPanel from "./components/QuestionPanel";
 import { explain } from "./explain";
-import { CORRECT_ORDER, canApply, isMeasured, measuredCode, probabilities, progress, queries, secretChance, useBv, type BvOp } from "./store";
+import { CORRECT_ORDER, canApply, isMeasured, measuredCode, probabilities, progress, queries, secretChance, useBv, userSolves, type BvOp } from "./store";
 
 const INTRO_STEPS: IntroStep[] = [
   { key: "1", name: "H all", gate: "Hadamard on every input qubit", does: "Spreads the state over every possible code at once.", learn: "One question can now check all codes together." },
@@ -77,6 +78,8 @@ export default function BvGame() {
   const success = isMeasured(s) ? s.response?.success_rate : undefined;
   const onPath = progress(s);
   const asked = queries(s);
+  const solving = userSolves(s); // You vs Quantum: the player asks questions, quantum runs by itself
+  const asking = solving && s.guess === null;
   const flip = (i: number) => s.secret && s.setSecret(s.secret.slice(0, i) + (s.secret[i] === "1" ? "0" : "1") + s.secret.slice(i + 1));
 
   const act = (op: BvOp) => {
@@ -91,7 +94,11 @@ export default function BvGame() {
   return (
     <div className="theme-bv game-screen flex min-h-dvh flex-col lg:h-dvh lg:overflow-hidden">
       <Menu game="bv" title="Secret Code" subtitle={`Bernstein–Vazirani · ${n}-bit code · ${n} qubits + 1 helper`} onBack={s.leave} onHelp={() => setHelpOpen(true)}>
-        <Stepper steps={["H all", "Oracle", "H again", "Measure"]} current={onPath ?? -1} />
+        {solving ? (
+          <Stepper steps={["Ask", "Guess", "Quantum's turn"]} current={s.guess === null ? (s.questions.length ? 1 : 0) : measured === null ? 2 : 3} />
+        ) : (
+          <Stepper steps={["H all", "Oracle", "H again", "Measure"]} current={onPath ?? -1} />
+        )}
       </Menu>
 
       <section className="grid flex-1 gap-3 px-3 pt-3 pb-3 sm:px-4 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -105,7 +112,7 @@ export default function BvGame() {
               <div className="min-w-0">
                 <b className="block font-display text-[15px] font-semibold">{learn ? "Learn mode" : "Match"}</b>
                 <span className="block truncate text-[13px] text-glass-t">
-                  {learn ? (s.ops.length ? "Secret locked in" : "Click a bit to flip it") : measured !== null ? `The code was ${s.secret}` : "Code hidden"}
+                  {learn ? (s.ops.length ? "Secret locked in" : "Click a bit to flip it") : measured !== null ? `The code was ${s.secret}` : asking ? "Code hidden · ask questions, then guess" : "Code hidden"}
                 </span>
               </div>
               <span className="flex-1" />
@@ -127,11 +134,15 @@ export default function BvGame() {
             )}
             <div className="flex flex-col justify-center-safe gap-6 overflow-y-auto bg-glass-2 px-3 py-6 sm:px-6 lg:min-h-0 lg:flex-1">
               <CodeLock n={n} secret={showSecret ? s.secret : null} measured={measured} onFlip={learn && s.ops.length === 0 ? flip : undefined} />
-              <ProbChart n={n} probabilities={probabilities(s)} secret={showSecret ? s.secret : null} hidden={!learn && measured === null} />
+              {asking ? (
+                <QuestionPanel n={n} questions={s.questions} onAsk={s.ask} onGuess={s.submitGuess} />
+              ) : (
+                <ProbChart n={n} probabilities={probabilities(s)} secret={showSecret ? s.secret : null} hidden={!learn && measured === null} />
+              )}
             </div>
           </div>
 
-          <div className="flex flex-none items-start justify-center gap-2 sm:gap-6">
+          <div className={`flex-none items-start justify-center gap-2 sm:gap-6 ${solving ? "hidden" : "flex"}`}>
             {ACTIONS.map((a) => (
               <div key={a.op} className="flex w-[78px] flex-col items-center gap-1.5 sm:w-[120px]">
                 <button className={`rb flex-col gap-0 ${hot === a.op ? "hot" : ""}`} disabled={!canApply(s, a.op) || s.loading} onClick={() => act(a.op)} aria-keyshortcuts={a.key}>
@@ -153,13 +164,13 @@ export default function BvGame() {
 
           <CircuitView
             tokens={toTokens(s.ops, LABELS, "measure")}
-            empty={`all ${n} qubits |0⟩ · helper |−⟩`}
+            empty={solving ? "quantum plays after your guess" : `all ${n} qubits |0⟩ · helper |−⟩`}
             note={`${asked} oracle call${asked === 1 ? "" : "s"}`}
           />
         </div>
 
         <aside className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
-          <CoachCard mode={learn ? "learn" : "match"} n={n} progress={onPath} queries={asked} chance={chance} secret={s.secret} measured={measured} verdict={explain(s.ops)} />
+          <CoachCard mode={learn ? "learn" : "match"} n={n} progress={onPath} queries={asked} chance={chance} secret={s.secret} measured={measured} verdict={explain(s.ops)} solving={solving ? { asked: s.questions.length, guess: s.guess } : undefined} />
           <div className="card gap-1.5 p-4">
             <h3 className="m-0 text-base font-bold">The maths, live</h3>
             <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-1 [&_dd]:m-0 [&_dd]:border-l-3 [&_dd]:border-transparent [&_dd]:px-2 [&_dd]:py-px [&_dd]:font-math [&_dd]:text-[15px] [&_dt]:text-[12px] [&_dt]:text-ink-soft">
