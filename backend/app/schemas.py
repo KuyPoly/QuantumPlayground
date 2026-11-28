@@ -252,14 +252,16 @@ class NoisyMeasurementResult(BaseModel):
 
 
 class FinalResult(BaseModel):
-    ideal: IdealMeasurementResult
+    """Final measurement results. None until measurement is requested."""
+
+    ideal: IdealMeasurementResult | None = None
     noisy: NoisyMeasurementResult | None = None
 
 
 class SuccessRate(BaseModel):
     """Fraction of measurement shots that produced a correct answer."""
 
-    ideal: float = Field(ge=0.0, le=1.0)
+    ideal: float | None = Field(default=None, ge=0.0, le=1.0)
     noisy: float | None = Field(default=None, ge=0.0, le=1.0)
 
 
@@ -314,19 +316,18 @@ class CircuitInfo(BaseModel):
 # Unified response
 
 class RunResponse(BaseModel):
-    """Response shared by POST /api/grover, /api/bv, and /api/qft."""
+    """Response shared by all game endpoints."""
 
     steps: list[StepResult]
     final: FinalResult
     success_rate: SuccessRate
-    answer: str
+    answer: str | None = None
     classical: ClassicalResult | None = None
     noise: NoiseInfo
     circuit: CircuitInfo
     meta: dict[str, Any] = Field(
         default_factory=dict,
         description=(
-            "Algorithm-specific values for the maths/explanation panel, "
-            "such as N, theta, optimal rounds, current round, or QFT metadata."
+            "Algorithm-specific values for the maths/explanation panel."
         ),
     )

@@ -11,22 +11,11 @@ from app.engine.noise import resolve_noise, build_noise_model
 
 
 class QiskitSimulator:
-    """
-    Shared Qiskit simulation engine for Quantum Playground.
-
-    Responsibilities:
-    - Build circuits using GameModule implementations.
-    - Apply operations in the user's requested order.
-    - Calculate ideal probabilities after each operation.
-    - Run ideal and noisy measurements.
-    - Calculate success rates.
-    - Return frontend-compatible circuit information.
-    """
+    """Shared Qiskit simulation engine for Quantum Playground."""
 
     def __init__(self, shots: int = 1024):
         if shots < 1:
             raise ValueError("Shots must be at least 1.")
-
         self.shots = shots
 
     # ---------------------------------------------------------
@@ -35,8 +24,15 @@ class QiskitSimulator:
 
     @staticmethod
     def _value(value: Any) -> Any:
-        """Convert Enum values to their underlying strings."""
+        """Convert Enum values to their underlying values."""
         return getattr(value, "value", value)
+
+    @staticmethod
+    def _get_field(obj: Any, field: str, default: Any = None) -> Any:
+        """Read a field from either a Pydantic model or a dictionary."""
+        if isinstance(obj, dict):
+            return obj.get(field, default)
+        return getattr(obj, field, default)
 
     @staticmethod
     def _get_measurement_qubits(
@@ -45,21 +41,10 @@ class QiskitSimulator:
         hidden: Any,
         circuit: QuantumCircuit,
     ) -> list[int]:
-        """
-        Get the qubits that represent the answer.
-
-        Games can specify measurement_qubits in meta().
-        By default, measure the first n qubits.
-
-        This allows BV to exclude its helper ancilla.
-        """
+        """Get answer qubits, excluding helper ancillas when necessary."""
 
         metadata = game.meta(n, hidden)
-
-        qubits = metadata.get(
-            "measurement_qubits",
-            list(range(n)),
-        )
+        qubits = metadata.get("measurement_qubits", list(range(n)))
 
         if not qubits:
             raise ValueError("At least one measurement qubit is required.")
@@ -68,13 +53,11 @@ class QiskitSimulator:
             raise ValueError("Measurement qubits cannot contain duplicates.")
 
         for qubit in qubits:
-            if not isinstance(qubit, int):
+            if not isinstance(qubit, int) or isinstance(qubit, bool):
                 raise TypeError("Measurement qubit indices must be integers.")
 
             if qubit < 0 or qubit >= circuit.num_qubits:
-                raise ValueError(
-                    f"Invalid measurement qubit index: {qubit}"
-                )
+                raise ValueError(f"Invalid measurement qubit index: {qubit}")
 
         return qubits
 
@@ -89,43 +72,34 @@ class QiskitSimulator:
         hidden: Any,
         operations: list[str],
     ) -> tuple[QuantumCircuit, list[tuple[str, QuantumCircuit]]]:
-        """
-        Build the complete circuit and save a snapshot after
-        each user-applied operation.
-
-        Measurement is handled separately.
-        """
+        """Build the circuit and save a snapshot after each operation."""
 
         circuit = game.prepare(n, hidden)
 
         if not isinstance(circuit, QuantumCircuit):
             raise TypeError("prepare() must return a QuantumCircuit.")
 
-        step_circuits = []
+        step_circuits: list[tuple[str, QuantumCircuit]] = []
         measurement_requested = False
 
         for operation in operations:
-
             if operation == "measure":
+                if measurement_requested:
+                    raise ValueError("Measurement can only be requested once.")
                 measurement_requested = True
                 continue
 
             if measurement_requested:
-                raise ValueError(
-                    "No operations are allowed after measurement."
-                )
+                raise ValueError("No operations are allowed after measurement.")
 
             fragment = game.apply(operation, n, hidden)
 
             if not isinstance(fragment, QuantumCircuit):
-                raise TypeError(
-                    "apply() must return a QuantumCircuit."
-                )
+                raise TypeError("apply() must return a QuantumCircuit.")
 
             if fragment.num_qubits != circuit.num_qubits:
                 raise ValueError(
-                    "Operation fragment has an incompatible number "
-                    "of qubits."
+                    "Operation fragment has an incompatible number of qubits."
                 )
 
             if fragment.num_clbits > 0:
@@ -134,10 +108,7 @@ class QiskitSimulator:
                 )
 
             circuit.compose(fragment, inplace=True)
-
-            step_circuits.append(
-                (operation, circuit.copy())
-            )
+            step_circuits.append((operation, circuit.copy()))
 
         return circuit, step_circuits
 
@@ -148,25 +119,31 @@ class QiskitSimulator:
     @staticmethod
     def calculate_probabilities(
         circuit: QuantumCircuit,
+        measurement_qubits: list[int] | None = None,
     ) -> list[float]:
         """
-        Calculate ideal computational-basis probabilities.
+        Calculate ideal probabilities.
 
-        The returned list follows Qiskit's statevector index order.
+        When measurement_qubits is provided, probabilities are
+        projected onto those qubits. This excludes helper ancillas,
+        such as the BV ancilla.
+
+        Qiskit's normal bit ordering is preserved:
+        qubit 0 is the rightmost bit.
         """
 
         if circuit.num_clbits > 0:
             raise ValueError(
-                "Probability calculation requires a circuit "
-                "without classical bits."
+                "Probability calculation requires a circuit without classical bits."
             )
 
         state = Statevector.from_instruction(circuit)
 
-        return [
-            float(probability)
-            for probability in state.probabilities()
-        ]
+        probabilities = state.probabilities(
+            qargs=measurement_qubits
+        )
+
+        return [float(probability) for probability in probabilities]
 
     # ---------------------------------------------------------
     # STEP-BY-STEP PROBABILITIES
@@ -175,17 +152,19 @@ class QiskitSimulator:
     def calculate_steps(
         self,
         step_circuits: list[tuple[str, QuantumCircuit]],
+        measurement_qubits: list[int],
     ) -> list[dict[str, Any]]:
-        """
-        Return ideal probabilities after every user operation.
-        """
+        """Return answer-register probabilities after each operation."""
 
         results = []
 
         for operation, circuit in step_circuits:
             results.append({
                 "op": operation,
-                "probabilities": self.calculate_probabilities(circuit),
+                "probabilities": self.calculate_probabilities(
+                    circuit,
+                    measurement_qubits,
+                ),
             })
 
         return results
@@ -203,19 +182,17 @@ class QiskitSimulator:
         noise_model: Any = None,
     ) -> dict[str, Any]:
         """
-        Measure only the requested qubits.
+        Measure only the requested answer qubits.
 
-        Classical bit ordering is arranged so the returned
-        bitstring follows measurement_qubits order.
+        Qubit i is mapped to classical bit i. Therefore, Qiskit's
+        displayed bitstring has qubit 0 on the right.
         """
 
         if shots < 1:
             raise ValueError("Shots must be at least 1.")
 
         if circuit.num_clbits > 0:
-            raise ValueError(
-                "Pass a circuit without classical bits."
-            )
+            raise ValueError("Pass a circuit without classical bits.")
 
         if not measurement_qubits:
             raise ValueError("No measurement qubits specified.")
@@ -224,23 +201,19 @@ class QiskitSimulator:
             circuit.num_qubits,
             len(measurement_qubits),
         )
-
         measured_circuit.compose(circuit, inplace=True)
 
-        # Map the first requested qubit to the leftmost
-        # bit in the returned bitstring.
         for index, qubit in enumerate(measurement_qubits):
-            classical_bit = len(measurement_qubits) - 1 - index
-
-            measured_circuit.measure(
-                qubit,
-                classical_bit,
-            )
+            # q0 -> c0, q1 -> c1, etc.
+            # Qiskit displays c[n-1] ... c[1] c[0],
+            # so qubit 0 appears on the right.
+            measured_circuit.measure(qubit, index)
 
         backend = AerSimulator(noise_model=noise_model)
 
         compiled_circuit = transpile(
             measured_circuit,
+            backend,
             basis_gates=["u", "cx"],
             optimization_level=0,
             seed_transpiler=seed,
@@ -252,8 +225,7 @@ class QiskitSimulator:
             seed_simulator=seed,
         )
 
-        result = job.result()
-        raw_counts = result.get_counts()
+        raw_counts = job.result().get_counts()
 
         counts = {
             key.replace(" ", ""): int(value)
@@ -276,9 +248,10 @@ class QiskitSimulator:
         hidden: Any,
         shots: int,
     ) -> float:
-        """
-        Success rate = correct shots / total shots.
-        """
+        """Calculate correct shots divided by total shots."""
+
+        if shots < 1:
+            raise ValueError("Shots must be at least 1.")
 
         correct_shots = sum(
             count
@@ -297,41 +270,22 @@ class QiskitSimulator:
         circuit: QuantumCircuit,
         operations: list[str],
     ) -> dict[str, Any]:
-        """
-        Build a basic logical circuit diagram for the frontend.
+        """Build a basic logical circuit diagram for the frontend."""
 
-        This represents logical operations, not the decomposed
-        physical Qiskit gates.
-        """
-
-        qubit_labels = [
-            f"q{i}" for i in range(circuit.num_qubits)
-        ]
-
+        qubit_labels = [f"q{i}" for i in range(circuit.num_qubits)]
         columns = []
 
         for index, operation in enumerate(operations):
-
             if operation == "measure":
-                kind = "measurement"
-                label = "Measurement"
-
+                kind, label = "measurement", "Measurement"
             elif operation == "oracle":
-                kind = "oracle"
-                label = "Oracle"
-
+                kind, label = "oracle", "Oracle"
             elif operation == "diffuser":
-                kind = "diffuser"
-                label = "Diffuser"
-
+                kind, label = "diffuser", "Diffuser"
             elif operation == "swap":
-                kind = "swap"
-                label = "Swap"
-
+                kind, label = "swap", "Swap"
             elif operation == "qft_layer":
-                kind = "qft_layer"
-                label = "QFT Layer"
-
+                kind, label = "qft_layer", "QFT Layer"
             else:
                 kind = "gate"
                 label = operation.replace("_", " ").title()
@@ -365,12 +319,12 @@ class QiskitSimulator:
     ) -> dict[str, Any]:
         return {
             "depth": circuit.depth(),
-            "gate_counts": dict(circuit.count_ops()),
+            "gate_counts": {
+                name: int(count)
+                for name, count in circuit.count_ops().items()
+            },
             "num_qubits": circuit.num_qubits,
-            "diagram": self.build_diagram(
-                circuit,
-                operations,
-            ),
+            "diagram": self.build_diagram(circuit, operations),
         }
 
     # ---------------------------------------------------------
@@ -381,41 +335,31 @@ class QiskitSimulator:
         self,
         noise_settings: Any,
     ) -> tuple[Any, dict[str, Any]]:
-        """
-        Convert NoiseSettings into the configuration expected
-        by noise.py.
-
-        Returns:
-            Aer NoiseModel or None
-            NoiseInfo-compatible dictionary
-        """
+        """Build the Aer noise model and its response information."""
 
         profile = self._value(
-            getattr(noise_settings, "profile", "ideal")
+            self._get_field(noise_settings, "profile", "ideal")
         )
 
-        channels = getattr(
-            noise_settings,
-            "channels",
-            [],
-        )
+        channels = self._get_field(noise_settings, "channels", []) or []
 
-        channel_data = [
-            {
-                "type": self._value(channel.type),
-                "level": self._value(channel.level),
-            }
-            for channel in channels
-        ]
+        channel_data = []
+        for channel in channels:
+            channel_data.append({
+                "type": self._value(
+                    self._get_field(channel, "type")
+                ),
+                "level": self._value(
+                    self._get_field(channel, "level")
+                ),
+            })
 
         config = resolve_noise(
             profile=profile,
             channels=channel_data,
         )
 
-        noise_model = build_noise_model(
-            config["channels"]
-        )
+        noise_model = build_noise_model(config["channels"])
 
         parameters = {
             channel["type"]: channel["rates"]
@@ -451,11 +395,11 @@ class QiskitSimulator:
         seed: int | None = None,
     ) -> dict[str, Any]:
         """
-        Execute a complete game simulation.
+        Execute a game simulation.
 
-        Runs ideal and noisy measurement simulations,
-        calculates success rates, and returns the shared
-        RunResponse-compatible structure.
+        Statevector probabilities are calculated after each operation.
+        Shot-based ideal and noisy measurements only run when the
+        operations contain "measure".
         """
 
         shots = shots if shots is not None else self.shots
@@ -463,7 +407,6 @@ class QiskitSimulator:
         if shots < 1:
             raise ValueError("Shots must be at least 1.")
 
-        # Build circuit and step snapshots.
         circuit, step_circuits = self.build_circuit(
             game=game,
             n=n,
@@ -471,7 +414,6 @@ class QiskitSimulator:
             operations=operations,
         )
 
-        # Get the answer qubits.
         measurement_qubits = self._get_measurement_qubits(
             game,
             n,
@@ -479,78 +421,84 @@ class QiskitSimulator:
             circuit,
         )
 
-        # Calculate ideal probabilities.
-        steps = self.calculate_steps(step_circuits)
-
-        ideal_probabilities = self.calculate_probabilities(
-            circuit
+        steps = self.calculate_steps(
+            step_circuits,
+            measurement_qubits,
         )
 
-        # Configure noise.
+        # Final probabilities are also limited to the answer register.
+        ideal_probabilities = self.calculate_probabilities(
+            circuit,
+            measurement_qubits,
+        )
+
         if noise_settings is None:
             noise_settings = {"profile": "ideal", "channels": []}
 
-        noise_model, noise_info = self.configure_noise(
-            noise_settings
-        )
+        noise_model, noise_info = self.configure_noise(noise_settings)
 
-        # Run ideal measurement.
-        ideal_measurement = self.measure(
-            circuit=circuit,
-            measurement_qubits=measurement_qubits,
-            shots=shots,
-            seed=seed,
-        )
-
-        ideal_counts = ideal_measurement["counts"]
-
-        ideal_success_rate = self.calculate_success_rate(
-            game=game,
-            counts=ideal_counts,
-            hidden=hidden,
-            shots=shots,
-        )
-
-        # Run noisy measurement only when noise is configured.
+        # Defaults for requests that have not measured yet.
+        ideal_result = None
         noisy_result = None
+        ideal_success_rate = None
         noisy_success_rate = None
+        answer = None
 
-        if noise_model is not None:
-            noisy_measurement = self.measure(
+        should_measure = "measure" in operations
+
+        if should_measure:
+            # Ideal measurement.
+            ideal_measurement = self.measure(
                 circuit=circuit,
                 measurement_qubits=measurement_qubits,
                 shots=shots,
                 seed=seed,
-                noise_model=noise_model,
             )
 
-            noisy_counts = noisy_measurement["counts"]
+            ideal_counts = ideal_measurement["counts"]
 
-            noisy_result = {
-                "counts": noisy_counts,
+            ideal_result = {
+                "probabilities": ideal_probabilities,
+                "counts": ideal_counts,
             }
 
-            noisy_success_rate = self.calculate_success_rate(
+            ideal_success_rate = self.calculate_success_rate(
                 game=game,
-                counts=noisy_counts,
+                counts=ideal_counts,
                 hidden=hidden,
                 shots=shots,
             )
 
-        # Most frequently measured ideal answer.
-        answer = max(
-            ideal_counts,
-            key=ideal_counts.get,
-        )
+            answer = max(ideal_counts, key=ideal_counts.get)
 
-        # Game-specific educational metadata.
+            # Noisy measurement only when a noise model exists.
+            if noise_model is not None:
+                noisy_measurement = self.measure(
+                    circuit=circuit,
+                    measurement_qubits=measurement_qubits,
+                    shots=shots,
+                    seed=seed,
+                    noise_model=noise_model,
+                )
+
+                noisy_counts = noisy_measurement["counts"]
+
+                noisy_result = {
+                    "counts": noisy_counts,
+                }
+
+                noisy_success_rate = self.calculate_success_rate(
+                    game=game,
+                    counts=noisy_counts,
+                    hidden=hidden,
+                    shots=shots,
+                )
+
         metadata = game.meta(n, hidden)
 
         if not isinstance(metadata, dict):
             raise TypeError("meta() must return a dictionary.")
 
-        # Remove internal measurement configuration from
-        # the educational metadata.
         public_metadata = {
             key: value
             for key, value in metadata.items()
@@ -560,10 +508,7 @@ class QiskitSimulator:
         return {
             "steps": steps,
             "final": {
-                "ideal": {
-                    "probabilities": ideal_probabilities,
-                    "counts": ideal_counts,
-                },
+                "ideal": ideal_result,
                 "noisy": noisy_result,
             },
             "success_rate": {
@@ -572,9 +517,6 @@ class QiskitSimulator:
             },
             "answer": answer,
             "noise": noise_info,
-            "circuit": self.circuit_info(
-                circuit,
-                operations,
-            ),
+            "circuit": self.circuit_info(circuit, operations),
             "meta": public_metadata,
         }

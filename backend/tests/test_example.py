@@ -16,7 +16,9 @@ def test_qiskit_simulator():
 
     assert isinstance(game, GameModule)
 
-    # Test ideal simulation
+    # ===================================
+    # Test 1: Before measurement
+    # ===================================
     result = simulator.execute(
         game=game,
         n=3,
@@ -27,28 +29,59 @@ def test_qiskit_simulator():
         seed=42,
     )
 
-    # Validate response against Pydantic schema
     response = RunResponse(**result)
 
     assert len(response.steps) == 1
     assert response.steps[0].op == "hadamard"
+    assert len(response.steps[0].probabilities) == 8
 
-    assert len(response.final.ideal.probabilities) == 8
-    assert sum(response.final.ideal.counts.values()) == 1024
-
-    assert response.success_rate.ideal >= 0
-    assert response.answer is not None
-
+    # Measurement results should not exist yet
+    assert response.final.ideal is None
     assert response.final.noisy is None
+    assert response.success_rate.ideal is None
+    assert response.success_rate.noisy is None
+    assert response.answer is None
 
-    print("Ideal simulation passed!")
+    print("Pre-measurement test passed!")
 
-    # Test noisy simulation
+    # ===================================
+    # Test 2: Ideal measurement
+    # ===================================
+    ideal_result = simulator.execute(
+        game=game,
+        n=3,
+        hidden="101",
+        operations=["hadamard", "measure"],
+        shots=1024,
+        noise_settings=NoiseSettings(profile="ideal"),
+        seed=42,
+    )
+
+    ideal_response = RunResponse(**ideal_result)
+
+    # Measurement is handled separately, not counted as a step
+    assert len(ideal_response.steps) == 1
+    assert ideal_response.steps[0].op == "hadamard"
+
+    assert ideal_response.final.ideal is not None
+    assert len(ideal_response.final.ideal.probabilities) == 8
+    assert sum(ideal_response.final.ideal.counts.values()) == 1024
+
+    assert ideal_response.success_rate.ideal is not None
+    assert ideal_response.answer is not None
+
+    assert ideal_response.final.noisy is None
+
+    print("Ideal measurement test passed!")
+
+    # ===================================
+    # Test 3: Noisy measurement
+    # ===================================
     noisy_result = simulator.execute(
         game=game,
         n=3,
         hidden="101",
-        operations=["hadamard"],
+        operations=["hadamard", "measure"],
         shots=1024,
         noise_settings=NoiseSettings(profile="low-noise"),
         seed=42,
@@ -56,14 +89,24 @@ def test_qiskit_simulator():
 
     noisy_response = RunResponse(**noisy_result)
 
+    assert len(noisy_response.steps) == 1
+    assert noisy_response.steps[0].op == "hadamard"
+
+    assert noisy_response.final.ideal is not None
     assert noisy_response.final.noisy is not None
+
+    assert sum(
+        noisy_response.final.ideal.counts.values()
+    ) == 1024
+
     assert sum(
         noisy_response.final.noisy.counts.values()
     ) == 1024
 
+    assert noisy_response.success_rate.ideal is not None
     assert noisy_response.success_rate.noisy is not None
 
-    print("Noisy simulation passed!")
+    print("Noisy measurement test passed!")
 
     print("\nAll Qiskit simulator tests passed!")
 
