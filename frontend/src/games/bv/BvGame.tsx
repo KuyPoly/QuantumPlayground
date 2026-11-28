@@ -41,6 +41,7 @@ const ACTIONS: { op: BvOp; key: string; sub: string }[] = [
 export default function BvGame() {
   const s = useBv();
   const [helpOpen, setHelpOpen] = useState(false);
+  const [resultOpen, setResultOpen] = useState(false); // the player opens it after looking at the board
 
   const measured = measuredCode(s);
   const result = matchResult(s);
@@ -48,6 +49,7 @@ export default function BvGame() {
 
   // Save each finished match once. `done` only flips back on Play again / Back.
   useEffect(() => {
+    setResultOpen(false);
     if (!done || !s.settings) return;
     const { saved, xp } = toSaved(result, s.settings, userSolves(s));
     useProfile.getState().addResult(saved, xp);
@@ -127,6 +129,11 @@ export default function BvGame() {
                 </span>
               </div>
               <span className="flex-1" />
+              {done && (
+                <button className="btn pri h-9 px-3 text-sm motion-safe:animate-pop" onClick={() => setResultOpen(true)}>
+                  See results
+                </button>
+              )}
               {s.loading && <span className="hidden text-xs text-glass-t motion-safe:animate-pulse sm:inline">Running on the simulator…</span>}
               {chance !== null && (
                 <div className="lcd text-right">
@@ -164,10 +171,10 @@ export default function BvGame() {
               </div>
             ))}
             <div className="flex flex-col gap-2 self-center">
-              <button className="btn h-9 px-3 text-sm" onClick={s.undo} disabled={s.ops.length === 0} aria-keyshortcuts="U">
+              <button className="btn h-9 px-3 text-sm" onClick={s.undo} disabled={s.ops.length === 0 || done} aria-keyshortcuts="U">
                 {ICONS.undo} Undo
               </button>
-              <button className="btn h-9 px-3 text-sm" onClick={s.reset} disabled={s.ops.length === 0}>
+              <button className="btn h-9 px-3 text-sm" onClick={s.reset} disabled={s.ops.length === 0 || done}>
                 {ICONS.reset} Reset
               </button>
             </div>
@@ -209,7 +216,7 @@ export default function BvGame() {
         </aside>
       </section>
 
-      {result && <ResultModal result={result} onPlayAgain={() => s.begin("match")} onBack={s.leave} />}
+      {result && resultOpen && <ResultModal result={result} onPlayAgain={() => s.begin("match")} onBack={s.leave} />}
 
       {(s.mode === null || helpOpen) && (
         <Intro
