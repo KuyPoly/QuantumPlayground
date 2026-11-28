@@ -2,7 +2,8 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { GameId, MatchType, NoiseProfile } from "../types";
+import type { MatchResult as Match } from "../sim/match";
+import type { GameId, GameSettings, MatchType, NoiseProfile } from "../types";
 
 export interface MatchResult {
   game: GameId;
@@ -49,3 +50,16 @@ export const useProfile = create<ProfileState>()(
     { name: "quantum-playground-v1" },
   ),
 );
+
+// shortcut: flat XP until the shared XP rules land (D-11), then use those instead.
+const XP = { win: 50, play: 10 };
+
+/** What the profile keeps: you win when your side wins (you, or the circuit you built in Bot vs Quantum). */
+export function toSaved(result: Match, settings: GameSettings, solving: boolean): { saved: MatchResult; xp: number } {
+  const won = result.winner === (solving ? "user" : "quantum");
+  const steps = Object.fromEntries(result.results.map((r) => [r.competitor, r.steps]));
+  return {
+    saved: { game: result.game, match: settings.match, qubits: settings.qubits, noise: settings.noise.profile, steps, won, at: Date.now() },
+    xp: won ? XP.win : XP.play,
+  };
+}

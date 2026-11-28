@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunResponse } from "../../shared/api/run";
 import { DEFAULT_SETTINGS } from "../../shared/types";
-import { canApply, matchResult, measuredCode, parity, probabilities, progress, queries, secretChance, toSaved, useBv } from "./store";
+import { canApply, matchResult, measuredCode, parity, probabilities, progress, queries, secretChance, useBv } from "./store";
+import { toSaved } from "../../shared/store/profile";
 
 // The backend isn't called: run() is a mock that answers with a response shaped like the real one.
 const run = vi.hoisted(() => vi.fn());

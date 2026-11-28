@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunResponse } from "../../shared/api/run";
 import { DEFAULT_SETTINGS } from "../../shared/types";
 import { gridCols } from "./components/Board";
+import { toSaved } from "../../shared/store/profile";
 import { hintFor } from "./components/CoachCard";
 import { canApply, matchResult, measuredChest, quantumTurn, roundChances, targetChance, useGrover } from "./store";
 
@@ -179,6 +180,9 @@ describe("Grover matches", () => {
       { competitor: "quantum", steps: 8, correct: true },
     ]);
     expect(result.winner).toBe("user"); // 2 chests beat 8 oracle calls
+    const { saved, xp } = toSaved(result, useGrover.getState().settings!, true);
+    expect(saved).toMatchObject({ game: "grover", match: "user-quantum", steps: { user: 2, quantum: 8 }, won: true });
+    expect(xp).toBe(50);
   });
 
   it("Bot vs Quantum: the player drives the circuit and the bot's steps come from the backend", async () => {

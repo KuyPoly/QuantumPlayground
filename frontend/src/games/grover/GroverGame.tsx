@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { toTokens } from "../../shared/sim/circuit";
+import { toSaved, useProfile } from "../../shared/store/profile";
 import { sfx } from "../../shared/ui/audio";
 import CircuitView from "../../shared/ui/CircuitView";
 import { deg, pct } from "../../shared/ui/format";
@@ -10,6 +11,7 @@ import GameSetup from "../../shared/ui/GameSetup";
 import Intro, { type IntroStep } from "../../shared/ui/Intro";
 import Lamp from "../../shared/ui/Lamp";
 import Menu, { ICONS } from "../../shared/ui/Menu";
+import ResultModal from "../../shared/ui/ResultModal";
 import Stepper from "../../shared/ui/Stepper";
 import ArrowView from "./components/ArrowView";
 import Board from "./components/Board";
@@ -18,6 +20,7 @@ import RoundsPopup from "./components/RoundsPopup";
 import {
   canApply,
   isMeasured,
+  matchResult,
   measuredChest,
   oracleCalls,
   probabilities,
@@ -55,6 +58,15 @@ export default function GroverGame() {
 
   const measured = measuredChest(s);
   const lastOp = s.ops.at(-1) ?? null;
+  const result = matchResult(s);
+  const done = result !== null;
+
+  // Save each finished match once. `done` only flips back on Play again / Back.
+  useEffect(() => {
+    if (!done || !s.settings) return;
+    const { saved, xp } = toSaved(result, s.settings, userSolves(s));
+    useProfile.getState().addResult(saved, xp);
+  }, [done]); // only on the finish, not on every re-render
 
   // Sound when a measurement comes back.
   useEffect(() => {
@@ -63,7 +75,7 @@ export default function GroverGame() {
 
   // Keyboard: 1 / 2 / 3 run the steps, U undoes.
   useEffect(() => {
-    if (!s.mode || helpOpen || roundsOpen) return;
+    if (!s.mode || helpOpen || roundsOpen || done) return; // done: U must not undo a finished match
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input, select, textarea")) return;
       const action = ACTIONS.find((a) => a.key === e.key);
@@ -72,7 +84,7 @@ export default function GroverGame() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [s, helpOpen, roundsOpen]);
+  }, [s, helpOpen, roundsOpen, done]);
 
   if (!s.settings) {
     return (
@@ -230,6 +242,8 @@ export default function GroverGame() {
           </div>
         </aside>
       </section>
+
+      {result && <ResultModal result={result} onPlayAgain={() => s.begin("match")} onBack={s.leave} />}
 
       {(s.mode === null || helpOpen) && (
         <Intro
