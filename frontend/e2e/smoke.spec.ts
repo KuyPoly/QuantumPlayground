@@ -11,8 +11,10 @@ test("home lists the three games and each opens its setup screen", async ({ page
     await page.goto("/");
     await page.locator(".card--link", { hasText: title }).click();
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
-    await page.getByRole("button", { name: "Start" }).click();
-    await expect(page.getByText("Game screen coming soon")).toBeVisible();
+    await page.getByRole("button", { name: "Start", exact: true }).click();
+    // Treasure Hunt has its play screen (intro first); the other games are still placeholders.
+    if (title === "Treasure Hunt") await expect(page.getByRole("button", { name: "Start match" })).toBeVisible();
+    else await expect(page.getByText("Game screen coming soon")).toBeVisible();
   }
 
   // The backend may be off during frontend-only runs; ignore its failed health check.

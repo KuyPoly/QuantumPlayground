@@ -2,3 +2,103 @@
 .grover {
   --game-accent: #c98a12;
 }
+
+/* ---------- play screen: fills the window (the site nav is hidden, see shared/ui/ui.css) ---------- */
+.qp.grover-game { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+.qp .game { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; padding: 12px 16px 16px; }
+.qp .col, .qp .rail { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
+.qp .rail { overflow-y: auto; }
+
+.qp .stage { flex: 1; min-height: 0; border-radius: 20px; background: var(--deep); box-shadow: 0 4px 0 var(--lift); overflow: hidden; display: flex; flex-direction: column; }
+.qp .shead { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--s1); min-height: 60px; }
+.qp .shead .mode b { display: block; font: 600 15px var(--head); }
+.qp .shead .mode span { color: var(--t3); font-size: 13px; }
+.qp .shead .sp { flex: 1; }
+.qp .busy { color: var(--t3); font-size: 12px; }
+.qp .chance { text-align: right; }
+.qp .chance span { display: block; color: var(--t3); font-size: 12px; }
+.qp .chance b { font: 600 20px var(--mono); color: var(--acc-text); font-variant-numeric: tabular-nums; }
+.qp .banner { display: flex; align-items: center; gap: 12px; margin: 0; padding: 8px 16px; background: rgba(229, 56, 75, 0.1); color: var(--bad); font-weight: 700; }
+.qp .banner .btn { height: 28px; font-size: 12px; margin-left: auto; }
+
+.qp .legend { display: flex; gap: 16px; flex-wrap: wrap; padding: 8px 16px; background: var(--s1); font-size: 12px; color: var(--t3); }
+.qp .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.qp .legend .glow { background: rgb(var(--glow) / 0.7); }
+.qp .legend .gold { box-shadow: inset 0 0 0 2px var(--acc-d); }
+.qp .legend .ring { border: 2px solid var(--red); border-radius: 50%; width: 12px; height: 12px; }
+
+/* ---------- chest board: as large as the free space allows ---------- */
+.qp .board-wrap { position: relative; flex: 1; min-height: 0; container-type: size; display: grid; place-items: center; padding: 16px 16px 30px; background: var(--deep); }
+.qp:not(.light) .board-wrap { background: linear-gradient(#211e5c, #3f3486 55%, #2c6e8c 56%, #b48852 100%); }
+/* Fit the grid's aspect ratio (7 qubits = 16 × 8, 10 qubits = 32 × 32) inside the wrap. */
+.qp .board { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 3px; width: min(100cqw - 32px, (100cqh - 46px) * var(--cols) / var(--rows)); }
+.qp .chest {
+  position: relative; aspect-ratio: 1; border-radius: 18%; overflow: hidden;
+  background: var(--chest);
+  box-shadow: inset 0 0 0 999px rgb(var(--glow) / calc(var(--rel) * 0.95));
+  transition: box-shadow 0.45s var(--ease);
+}
+.qp .chest .pbar { position: absolute; left: 50%; bottom: 3px; width: max(2px, 14%); height: calc(var(--p) * (100% - 6px)); transform: translateX(-50%); border-radius: 2px; background: var(--pos); transition: height 0.45s var(--ease); }
+.qp .chest.target { outline: 2px solid var(--acc-d); outline-offset: -2px; }
+.qp .chest.target .pbar { background: var(--acc-d); }
+.qp .chest.measured::after { content: ""; position: absolute; inset: 12%; border: 2px solid var(--red); border-radius: 50%; }
+.qp .board.picking .chest { cursor: pointer; }
+.qp .board.picking .chest:hover { outline: 2px solid var(--t2); outline-offset: -2px; }
+.qp .board-note { position: absolute; left: 0; right: 0; bottom: 6px; margin: 0; text-align: center; color: var(--t2); font-size: 13px; }
+
+/* ---------- actions ---------- */
+.qp .actions { display: flex; gap: 12px; align-items: stretch; }
+.qp .act { flex: 1; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: center; text-align: left; padding: 8px 12px; border-radius: 14px; background: var(--s2); box-shadow: 0 4px 0 var(--lift); transition: background-color 0.15s var(--ease), transform 0.1s var(--ease); }
+.qp .act .kbd { grid-row: 1 / 3; }
+.qp .act b { font: 600 16px/1.2 var(--head); }
+.qp .act small { color: var(--t3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qp .act:hover:not(:disabled) { background: var(--s3); }
+.qp .act:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--lift); }
+.qp .act:disabled { opacity: 0.38; }
+.qp .acts2 { display: flex; flex-direction: column; gap: 8px; justify-content: center; }
+.qp .acts2 .btn { height: 26px; font-size: 12px; padding: 0 12px; border-radius: 9px; box-shadow: 0 3px 0 var(--lift); }
+
+/* ---------- rail: coach + maths ---------- */
+.qp .card { background: var(--s1); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 4px 0 var(--lift); }
+.qp .card h3 { margin: 0; font-size: 18px; line-height: 1.25; }
+.qp .coach { background: #f8f7ff; color: #221f4d; box-shadow: 0 4px 0 #cfcbef; }
+.qp.light .coach { background: #fff8e1; box-shadow: 0 4px 0 #f0dca0; }
+.qp .coach .qb { display: flex; align-items: center; gap: 8px; }
+.qp .coach .qb svg { width: 28px; height: 28px; flex: none; }
+.qp .coach .qb b { font: 600 13px var(--head); color: #4b3fc0; }
+.qp .coach .qb .k { color: #5f5a8c; margin-left: auto; font-size: 12px; }
+.qp .coach p { margin: 0; color: #3d3966; }
+.qp .coach .nx { padding-top: 8px; border-top: 1px solid rgba(34, 31, 77, 0.12); font-size: 13px; }
+.qp .coach .nx b { color: #4b3fc0; font-weight: 800; }
+.qp .mhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.qp .mhead b { font: 600 16px var(--head); }
+.qp .mhead .btn { height: 28px; font-size: 12px; }
+.qp .dial { width: 100%; max-width: 200px; align-self: center; color: var(--t1); }
+.qp .dial .needle { transform-box: view-box; transition: transform 0.45s var(--ease); }
+.qp .dial text { font-family: var(--sans); }
+.qp .mrows { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 4px 10px; }
+.qp .mrows dt { font-size: 11.5px; color: var(--t3); }
+.qp .mrows dd { margin: 0; padding: 1px 8px; font-family: var(--math); font-size: 15px; border-left: 3px solid transparent; }
+.qp .mrows dd.hi { color: var(--acc-text); border-left-color: var(--acc); background: var(--hi-bg); border-radius: 0 6px 6px 0; }
+
+/* ---------- rounds pop-up ---------- */
+.qp .mbox.rounds { width: min(560px, 100%); }
+.qp .itab { display: flex; flex-direction: column; gap: 2px; max-height: 50vh; overflow: auto; }
+.qp .ir { display: grid; grid-template-columns: 72px minmax(0, 1fr) 64px; gap: 12px; align-items: center; padding: 3px 8px; border-radius: 8px; font: 12.5px var(--mono); color: var(--t2); }
+.qp .ir .b { height: 8px; border-radius: 4px; background: var(--deep); overflow: hidden; }
+.qp .ir .b i { display: block; height: 100%; background: var(--pos); }
+.qp .ir.best { color: var(--acc-text); background: var(--s3); }
+.qp .ir.best .b i { background: var(--acc); }
+.qp .ir.over .b i { background: var(--neg); }
+.qp .muted { color: var(--t3); }
+
+@media (prefers-reduced-motion: reduce) {
+  .qp .chest, .qp .chest .pbar, .qp .dial .needle { transition: none; }
+}
+@media (max-width: 900px) {
+  .qp.grover-game { height: auto; min-height: 100dvh; overflow: visible; }
+  .qp .game { grid-template-columns: 1fr; }
+  .qp .board-wrap { height: 60vh; flex: none; }
+  .qp .actions { flex-wrap: wrap; }
+  .qp .act { flex: 1 1 40%; }
+}

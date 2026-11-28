@@ -1,1 +1,146 @@
-// Grover game state (zustand).
+// Grover game state (zustand). Every change sends the whole op list to the backend; the frontend never
+// computes probabilities itself (requirements R1).
+
+import { create } from "zustand";
+import { createRunner, type RunResponse } from "../../shared/api/run";
+import { createRng, randomInt } from "../../shared/sim/rng";
+import type { GameSettings } from "../../shared/types";
+
+export type GroverOp = "oracle" | "diffuser" | "measure";
+/** learn: the player picks and sees the target · match: the target is hidden until the end. */
+export type Mode = "learn" | "match";
+
+interface GroverState {
+  settings: GameSettings | null;
+  mode: Mode | null;
+  target: number | null;
+  ops: GroverOp[];
+  /** The op list the current response belongs to; a failed request rolls `ops` back to it. */
+  okOps: GroverOp[];
+  response: RunResponse | null;
+  loading: boolean;
+  error: string | null;
+
+  /** Setup screen done: show the intro. */
+  configure: (settings: GameSettings) => void;
+  /** Intro button chosen. A match gets a random hidden target; learn waits for pickTarget. */
+  begin: (mode: Mode) => void;
+  pickTarget: (target: number) => void;
+  apply: (op: GroverOp) => void;
+  undo: () => void;
+  reset: () => void;
+  /** Send the current op list again (e.g. after starting the backend). */
+  retry: () => void;
+  /** Back to the setup screen. */
+  leave: () => void;
+}
+
+const run = createRunner("grover");
+const rng = createRng();
+const IDLE = { mode: null, target: null, ops: [], okOps: [], response: null, loading: false, error: null };
+
+export const useGrover = create<GroverState>()((set, get) => {
+  /** Send the current op list; keeps the last good response while a new one loads. */
+  async function sync() {
+    const { settings, target, ops } = get();
+    if (!settings || target === null) return;
+    set({ loading: true, error: null });
+    try {
+      const response = await run({ n_qubits: settings.qubits, ops, target, noise: settings.noise });
+      if (response) set({ response, okOps: ops, loading: false }); // null = an older request, ignore it
+    } catch (error) {
+      // Undo the click that failed, so the screen matches the last real result.
+      set({ ops: get().okOps, loading: false, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  const setOps = (ops: GroverOp[]) => {
+    set({ ops });
+    void sync();
+  };
+
+  return {
+    settings: null,
+    ...IDLE,
+
+    configure: (settings) => set({ settings, ...IDLE }),
+
+    begin: (mode) => {
+      const { settings } = get();
+      if (!settings) return;
+      const target = mode === "match" ? randomInt(rng, 2 ** settings.qubits) : null;
+      set({ ...IDLE, mode, target });
+      void sync();
+    },
+
+    pickTarget: (target) => {
+      const { mode, ops } = get();
+      if (mode !== "learn" || ops.length > 0) return; // the target is fixed once play starts
+      set({ target });
+      void sync();
+    },
+
+    apply: (op) => {
+      const { ops, target } = get();
+      if (target === null || !canApply(get(), op)) return;
+      setOps([...ops, op]);
+    },
+
+    undo: () => {
+      const { ops } = get();
+      if (ops.length > 0) setOps(ops.slice(0, -1));
+    },
+
+    reset: () => {
+      if (get().ops.length > 0) setOps([]);
+    },
+
+    retry: () => void sync(),
+
+    leave: () => set({ settings: null, ...IDLE }),
+  };
+});
+
+// ---------- Derived values (plain functions so they are easy to test) ----------
+
+type View = Pick<GroverState, "ops" | "response" | "target">;
+
+export const isMeasured = (s: View) => s.ops.includes("measure");
+
+/** Completed Grover rounds = diffusers applied. */
+export const roundsDone = (s: View) => s.ops.filter((op) => op === "diffuser").length;
+
+export const oracleCalls = (s: View) => s.ops.filter((op) => op === "oracle").length;
+
+/** Backend limit (requirements 3.2: 3 × optimal × 2); unknown until the first response. */
+export const maxOps = (s: View) => Number(s.response?.meta.max_ops ?? Infinity);
+
+/** Only once the backend has answered; nothing after measure (the backend rejects it); stay under the op limit. */
+export function canApply(s: View, op: GroverOp): boolean {
+  if (s.target === null || s.response === null || isMeasured(s)) return false;
+  if (op === "measure") return true;
+  return s.ops.length < maxOps(s) - 1; // keep room for the final measure
+}
+
+/** Probabilities of the current state, straight from the backend. */
+// Optional chaining: P-4 is not merged yet, so don't crash if `final` comes back partly empty.
+export const probabilities = (s: View): number[] => s.response?.final?.ideal?.probabilities ?? [];
+
+/** The target's probability now, or null if unknown. */
+export function targetChance(s: View): number | null {
+  const p = probabilities(s);
+  return s.target === null || p.length === 0 ? null : p[s.target];
+}
+
+/** Target probability after each completed round, from the backend's per-step probabilities. */
+export function roundChances(s: View): number[] {
+  if (!s.response || s.target === null) return [];
+  const target = s.target;
+  return s.response.steps.filter((step) => step.op === "diffuser").map((step) => step.probabilities[target]);
+}
+
+/** The measured chest as an index, or null before measuring. */
+export function measuredChest(s: View): number | null {
+  if (!isMeasured(s) || !s.response?.answer) return null;
+  return parseInt(s.response.answer, 2);
+}
