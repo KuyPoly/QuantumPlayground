@@ -198,7 +198,7 @@ export function matchResult(s: Pick<BvState, "mode" | "settings" | "ops" | "resp
   return buildMatchResult({ game: "bv", match: s.settings.match, qubits: s.settings.qubits, response: s.response, user });
 }
 
-// shortcut: flat XP until the shared XP rules land (D-11), then use those instead.
+// shortcut: flat XP until the shared XP rules land (D-9), then use those instead.
 const XP = { win: 50, play: 10 };
 
 /** What the profile keeps: you win when your side wins (you, or the circuit you built in Bot vs Quantum). */

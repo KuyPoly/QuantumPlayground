@@ -55,7 +55,7 @@ export function hintFor(s: CoachState): Hint {
       body: cracked
         ? `${s.queries} oracle call${s.queries === 1 ? "" : "s"} for ${s.n} bits. Asking one bit at a time takes ${s.n} questions.`
         : `The secret was ${s.secret}. ${s.verdict.works ? "The circuit was right; on a noisy device a few bits can still flip." : s.verdict.reason}`,
-      next: <>Press <b>Undo</b> to go back before measuring, or <b>Reset</b> to start over</>,
+      next: s.mode === "match" ? <>Press <b>See results</b> to compare</> : <>Press <b>Undo</b> to go back before measuring, or <b>Reset</b> to start over</>,
     };
   }
 
