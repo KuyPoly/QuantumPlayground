@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunResponse } from "../../shared/api/run";
 import { DEFAULT_SETTINGS } from "../../shared/types";
 import { gridCols } from "./components/Board";
-import { toSaved } from "../../shared/store/profile";
+import { useResults } from "../../shared/store/results";
 import { hintFor } from "./components/CoachCard";
 import { canApply, matchResult, measuredChest, quantumTurn, roundChances, targetChance, useGrover } from "./store";
 
@@ -34,6 +34,7 @@ beforeEach(() => {
   run.mockReset();
   run.mockImplementation(async (body) => fakeResponse(body));
   useGrover.getState().configure(DEFAULT_SETTINGS);
+  useResults.setState({ results: [] });
 });
 
 describe("Grover store", () => {
@@ -143,6 +144,7 @@ describe("Grover store", () => {
     expect(targetChance(s)).toBe(0.2); // the last step's probabilities (the diffuser)
     expect(roundChances(s)).toEqual([0.2]); // only after the diffuser step
     expect(measuredChest(s)).toBe(37);
+    expect(useResults.getState().results).toEqual([]); // learn mode is not a match: nothing saved
   });
 });
 
@@ -180,9 +182,8 @@ describe("Grover matches", () => {
       { competitor: "quantum", steps: 8, correct: true },
     ]);
     expect(result.winner).toBe("user"); // 2 chests beat 8 oracle calls
-    const { saved, xp } = toSaved(result, useGrover.getState().settings!, true);
-    expect(saved).toMatchObject({ game: "grover", match: "user-quantum", steps: { user: 2, quantum: 8 }, won: true });
-    expect(xp).toBe(50);
+    // Saved once, when the measured answer arrived.
+    expect(useResults.getState().results).toMatchObject([{ game: "grover", match: "user-quantum", qubits: 7, noise: "ideal", steps: { user: 2, quantum: 8 } }]);
   });
 
   it("Bot vs Quantum: the player drives the circuit and the bot's steps come from the backend", async () => {

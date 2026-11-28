@@ -167,7 +167,7 @@ QuantumPlayground/
 │       └── shared/
 │           ├── api/             ✅ client.ts · 🆕 run.ts (send operations), noise.ts (Noise tab)
 │           ├── sim/             ✅ rng.ts (+ test) · 📝 circuit.ts (drawing model) · 🆕 match.ts · 🗑 noise.ts, qiskitExport.ts
-│           ├── store/           ✅ profile.ts
+│           ├── store/           ✅ results.ts
 │           ├── theme/           ✅ tokens.css, base.css
 │           ├── ui/              ✅ Shell, Link, GameSetup, MatchSelect, QubitPicker, NoiseSelect (to update), ComingSoon (temporary)
 │           │                    📝 ResultModal, CircuitView, Stepper, Intro, Menu, Lamp, audio.ts, format.ts

@@ -1,12 +1,12 @@
 // Compare board: classical vs quantum cost, plus the player's own results.
 
-import { useProfile } from "../../shared/store/profile";
+import { useResults } from "../../shared/store/results";
 import Parrot from "../../shared/ui/Parrot";
 
 const COLS = ["Game", "Match", "Qubits", "Noise", "You", "Bot", "Quantum"];
 
 export default function CompareBoard() {
-  const results = useProfile((s) => s.results);
+  const results = useResults((s) => s.results);
 
   return (
     <>

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunResponse } from "../../shared/api/run";
 import { DEFAULT_SETTINGS } from "../../shared/types";
 import { canApply, matchResult, measuredCode, parity, probabilities, progress, queries, secretChance, useBv } from "./store";
-import { toSaved } from "../../shared/store/profile";
+import { useResults } from "../../shared/store/results";
 
 // The backend isn't called: run() is a mock that answers with a response shaped like the real one.
 const run = vi.hoisted(() => vi.fn());
@@ -32,6 +32,7 @@ beforeEach(() => {
   run.mockReset();
   run.mockImplementation(async (body) => fakeResponse(body));
   useBv.getState().configure(DEFAULT_SETTINGS);
+  useResults.setState({ results: [] });
 });
 
 describe("BV store", () => {
@@ -171,7 +172,7 @@ describe("BV matches", () => {
       { competitor: "quantum", steps: 1, correct: true },
     ]);
     expect(result.winner).toBe("quantum"); // tie on steps → quantum
-    expect(toSaved(result, useBv.getState().settings!, true)).toMatchObject({ saved: { steps: { user: 1, quantum: 1 }, won: false }, xp: 10 });
+    expect(useResults.getState().results).toMatchObject([{ game: "bv", match: "user-quantum", steps: { user: 1, quantum: 1 } }]);
   });
 
   it("a wrong guess loses even with fewer questions", async () => {
@@ -204,10 +205,7 @@ describe("BV matches", () => {
     ]);
     expect(result.winner).toBe("quantum");
 
-    // your circuit won, so it counts as your win
-    const { saved, xp } = toSaved(result, useBv.getState().settings!, false);
-    expect(saved).toMatchObject({ game: "bv", match: "bot-quantum", steps: { bot: 7, quantum: 1 }, won: true });
-    expect(xp).toBe(50);
+    expect(useResults.getState().results).toMatchObject([{ game: "bv", match: "bot-quantum", steps: { bot: 7, quantum: 1 } }]);
   });
 
   it("You vs Bot vs Quantum: you go first, then both are revealed", async () => {

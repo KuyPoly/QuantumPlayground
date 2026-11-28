@@ -3,7 +3,6 @@
 
 import { useEffect, useState } from "react";
 import { toTokens } from "../../shared/sim/circuit";
-import { toSaved, useProfile } from "../../shared/store/profile";
 import { sfx } from "../../shared/ui/audio";
 import CircuitView from "../../shared/ui/CircuitView";
 import { pct } from "../../shared/ui/format";
@@ -45,13 +44,6 @@ export default function BvGame() {
   const measured = measuredCode(s);
   const result = matchResult(s);
   const done = result !== null;
-
-  // Save each finished match once. `done` only flips back on Play again / Back.
-  useEffect(() => {
-    if (!done || !s.settings) return;
-    const { saved, xp } = toSaved(result, s.settings, userSolves(s));
-    useProfile.getState().addResult(saved, xp);
-  }, [done]); // only on the finish, not on every re-render
 
   useEffect(() => {
     if (measured !== null) (measured === s.secret ? sfx.good : sfx.bad)();

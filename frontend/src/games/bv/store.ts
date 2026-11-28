@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { createRunner, type RunResponse } from "../../shared/api/run";
 import { buildMatchResult, type MatchResult } from "../../shared/sim/match";
 import { createRng, randomInt } from "../../shared/sim/rng";
+import { useResults } from "../../shared/store/results";
 import type { GameSettings } from "../../shared/types";
 
 export type BvOp = "h_all" | "oracle" | "measure";
@@ -61,7 +62,11 @@ export const useBv = create<BvState>()((set, get) => {
     set({ loading: true, error: null });
     try {
       const response = await run({ n_qubits: settings.qubits, ops, secret, noise: settings.noise });
-      if (response) set({ response, okOps: ops, loading: false }); // null = an older request, ignore it
+      if (!response) return; // an older request: ignore it
+      set({ response, okOps: ops, loading: false });
+      // Each answer arrives once, so a finished match is saved exactly once (not on every page visit).
+      const result = matchResult(get());
+      if (result) useResults.getState().save(result, settings.noise.profile);
     } catch (error) {
       set({ ops: get().okOps, loading: false, error: error instanceof Error ? error.message : String(error) });
     }

@@ -13,7 +13,7 @@ export interface CompetitorResult {
   correct: boolean;
 }
 
-/** Everything the result screen (D-4) and the profile (D-9) need about one finished match. */
+/** Everything the result screen (D-4) and the saved results (Compare page) need about one finished match. */
 export interface MatchResult {
   game: GameId;
   match: MatchType;
