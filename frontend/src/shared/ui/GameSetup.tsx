@@ -28,7 +28,7 @@ export default function GameSetup({ title, intro, onStart }: Props) {
               <p className="m-0 text-[14px] leading-snug text-ink-soft sm:text-[15px] sm:leading-normal">{intro}</p>
             </div>
           </div>
-          <Parrot className="mt-5 ml-2 hidden w-32 motion-safe:animate-bob md:block" />
+          <Parrot className="mt-5 ml-2 hidden w-32 md:block" />
         </div>
         <section className="card gap-3 p-3.5 sm:gap-4 sm:p-5 motion-safe:animate-rise" aria-label="Game setup">
           <MatchSelect value={settings.match} onChange={(match) => setSettings({ ...settings, match })} />

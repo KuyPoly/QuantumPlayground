@@ -42,7 +42,7 @@ export default function Home() {
               <p className="m-0 text-[15px] text-ink-soft">Race the quantum algorithm against a classical computer, and see how noise changes the result.</p>
             </div>
           </div>
-          <Parrot className="mt-5 ml-2 hidden w-32 motion-safe:animate-bob md:block lg:w-40" />
+          <Parrot className="mt-5 ml-2 hidden w-32 md:block lg:w-40" />
         </div>
 
         <nav className="grid grid-cols-2 gap-3 sm:gap-4" aria-label="Games">
