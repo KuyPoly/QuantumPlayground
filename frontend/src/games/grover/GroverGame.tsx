@@ -25,6 +25,8 @@ import {
   roundsDone,
   targetChance,
   useGrover,
+  userFound,
+  userSolves,
   type GroverOp,
 } from "./store";
 
@@ -92,10 +94,12 @@ export default function GroverGame() {
   const rounds = roundsDone(s);
   const learn = s.mode === "learn";
   const picked = s.target !== null;
-  const showTarget = learn || measured !== null; // match: hidden until measured
+  const solving = userSolves(s); // You vs Quantum: the player opens chests, then quantum plays
+  const found = userFound(s);
+  const showTarget = learn || measured !== null || found; // match: hidden until found or measured
   const chance = learn ? targetChance(s) : null;
   const success = isMeasured(s) ? s.response?.success_rate : undefined;
-  const step = isMeasured(s) ? 3 : lastOp === "oracle" ? 1 : optimal !== null && rounds >= optimal ? 2 : 0;
+  const step = isMeasured(s) ? 3 : solving ? (found ? 1 : 0) : lastOp === "oracle" ? 1 : optimal !== null && rounds >= optimal ? 2 : 0;
 
   const act = (op: GroverOp) => {
     sfx.click();
@@ -109,7 +113,7 @@ export default function GroverGame() {
   return (
     <div className="theme-grover game-screen flex min-h-dvh flex-col lg:h-dvh lg:overflow-hidden">
       <Menu game="grover" title="Treasure Hunt" subtitle={`Grover's search · ${size} chests · ${n} qubits`} onBack={s.leave} onHelp={() => setHelpOpen(true)}>
-        <Stepper steps={["Oracle", "Diffuser", "Measure"]} current={step} />
+        <Stepper steps={solving ? ["Open chests", "Quantum's turn", "Measure"] : ["Oracle", "Diffuser", "Measure"]} current={step} />
       </Menu>
 
       <section className="grid flex-1 gap-3 px-3 pt-3 pb-3 sm:px-4 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -123,7 +127,7 @@ export default function GroverGame() {
               <div className="min-w-0">
                 <b className="block font-display text-[15px] font-semibold">{learn ? "Learn mode" : "Match"}</b>
                 <span className="block truncate text-[13px] text-glass-t">
-                  {learn ? (picked ? `Treasure in chest ${s.target}` : "Pick a chest for the treasure") : measured !== null ? `Treasure was in chest ${s.target}` : "Treasure hidden"}
+                  {learn ? (picked ? `Treasure in chest ${s.target}` : "Pick a chest for the treasure") : measured !== null || found ? `Treasure in chest ${s.target}` : solving ? `Treasure hidden · ${s.opened.length} chest${s.opened.length === 1 ? "" : "s"} opened` : "Treasure hidden"}
                 </span>
               </div>
               <span className="flex-1" />
@@ -149,7 +153,14 @@ export default function GroverGame() {
               target={showTarget ? s.target : null}
               measured={measured}
               hidden={!learn && measured === null}
-              onPick={learn && s.ops.length === 0 ? s.pickTarget : undefined}
+              onPick={learn && s.ops.length === 0 ? s.pickTarget : solving && !found && s.response ? s.open : undefined}
+              opened={solving ? s.opened : undefined}
+              note={
+                learn && s.ops.length === 0 ? "Click a chest to hide the treasure there."
+                : solving && !found ? "Click chests to open them, one at a time."
+                : !learn && measured === null && !solving ? "Probabilities hidden, like on real hardware. Count your rounds."
+                : undefined
+              }
             />
             <div className="flex flex-wrap gap-x-4 gap-y-1 px-4 py-2 text-xs text-glass-t">
               <span><i className="mr-1.5 inline-block size-2.5 rounded-[3px] bg-[rgb(var(--glow))] align-[-1px]" />brighter chest: higher chance</span>
@@ -161,7 +172,7 @@ export default function GroverGame() {
           <div className="flex flex-none items-start justify-center gap-2 sm:gap-6">
             {ACTIONS.map((a) => (
               <div key={a.op} className="flex w-[78px] flex-col items-center gap-1.5 sm:w-[120px]">
-                <button className={`rb flex-col gap-0 ${hot === a.op ? "hot" : ""}`} disabled={!canApply(s, a.op) || s.loading} onClick={() => act(a.op)} aria-keyshortcuts={a.key}>
+                <button className={`rb flex-col gap-0 ${hot === a.op ? "hot" : ""}`} disabled={solving || !canApply(s, a.op) || s.loading} onClick={() => act(a.op)} aria-keyshortcuts={a.key}>
                   <span className="text-xs font-semibold opacity-75">{a.key}</span>
                   {LABELS[a.op]}
                 </button>
@@ -169,10 +180,10 @@ export default function GroverGame() {
               </div>
             ))}
             <div className="flex flex-col gap-2 self-center">
-              <button className="btn h-9 px-3 text-sm" onClick={s.undo} disabled={s.ops.length === 0} aria-keyshortcuts="U">
+              <button className="btn h-9 px-3 text-sm" onClick={s.undo} disabled={solving || s.ops.length === 0} aria-keyshortcuts="U">
                 {ICONS.undo} Undo
               </button>
-              <button className="btn h-9 px-3 text-sm" onClick={s.reset} disabled={s.ops.length === 0}>
+              <button className="btn h-9 px-3 text-sm" onClick={s.reset} disabled={solving || s.ops.length === 0}>
                 {ICONS.reset} Reset
               </button>
             </div>
@@ -186,7 +197,7 @@ export default function GroverGame() {
         </div>
 
         <aside className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
-          <CoachCard mode={learn ? "learn" : "match"} picked={picked} lastOp={lastOp} rounds={rounds} optimal={optimal} chance={chance} measured={measured} target={s.target} size={size} />
+          <CoachCard mode={learn ? "learn" : "match"} picked={picked} lastOp={lastOp} rounds={rounds} optimal={optimal} chance={chance} measured={measured} target={s.target} size={size} opening={solving ? { opened: s.opened.length, found } : undefined} bot={!learn && !solving ? s.response?.classical?.steps : undefined} />
           <div className="card gap-1.5 p-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="m-0 text-base font-bold">The maths, live</h3>

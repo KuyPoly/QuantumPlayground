@@ -3,7 +3,7 @@ import type { RunResponse } from "../../shared/api/run";
 import { DEFAULT_SETTINGS } from "../../shared/types";
 import { gridCols } from "./components/Board";
 import { hintFor } from "./components/CoachCard";
-import { canApply, measuredChest, roundChances, targetChance, useGrover } from "./store";
+import { canApply, matchResult, measuredChest, quantumTurn, roundChances, targetChance, useGrover } from "./store";
 
 // The backend isn't called: run() is a mock that answers with a response shaped like the real one.
 const run = vi.hoisted(() => vi.fn());
@@ -19,7 +19,7 @@ function fakeResponse(body: { ops: string[]; target: number }): RunResponse {
     final: { ideal: measured ? { probabilities: steps.at(-1)?.probabilities ?? probs(1 / 128), counts: {} } : null, noisy: null },
     success_rate: { ideal: 0.5, noisy: null }, // only read after measure
     answer: measured ? body.target.toString(2).padStart(7, "0") : null,
-    classical: null,
+    classical: { answer: body.target.toString(2).padStart(7, "0"), steps: body.target + 1 }, // linear search
     noise: { profile: "ideal", channels: [], parameters: {} },
     circuit: { depth: 0, gate_counts: {}, num_qubits: 7, diagram: null },
     meta: { N: 128, theta: 0.0885, optimal_rounds: 8, max_ops: 48 },
@@ -145,6 +145,61 @@ describe("Grover store", () => {
   });
 });
 
+describe("Grover matches", () => {
+  const startMatch = async (match: "user-quantum" | "bot-quantum") => {
+    useGrover.getState().configure({ ...DEFAULT_SETTINGS, match });
+    useGrover.getState().begin("match");
+    await flush(); // the first response brings meta.optimal_rounds
+    return useGrover.getState().target!;
+  };
+
+  it("You vs Quantum: the player opens chests, then quantum runs the best circuit", async () => {
+    const target = await startMatch("user-quantum");
+    const wrong = (target + 1) % 128;
+    const g = useGrover.getState();
+    g.apply("oracle"); // the circuit is quantum's, not the player's
+    expect(useGrover.getState().ops).toEqual([]);
+
+    g.open(wrong);
+    g.open(wrong); // the same chest twice counts once
+    expect(useGrover.getState().opened).toEqual([wrong]);
+    expect(lastOps()).toEqual([]); // no quantum run yet
+
+    g.open(target);
+    expect(useGrover.getState().ops).toEqual(quantumTurn(8));
+    g.open((target + 2) % 128); // the search is over
+    expect(useGrover.getState().opened).toEqual([wrong, target]);
+    g.undo(); // quantum's circuit can't be edited
+    expect(useGrover.getState().ops).toEqual(quantumTurn(8));
+
+    await flush();
+    const result = matchResult(useGrover.getState())!;
+    expect(result.results).toEqual([
+      { competitor: "user", steps: 2, correct: true },
+      { competitor: "quantum", steps: 8, correct: true },
+    ]);
+    expect(result.winner).toBe("user"); // 2 chests beat 8 oracle calls
+  });
+
+  it("Bot vs Quantum: the player drives the circuit and the bot's steps come from the backend", async () => {
+    const target = await startMatch("bot-quantum");
+    useGrover.getState().open(0); // no chest opening here
+    expect(useGrover.getState().opened).toEqual([]);
+    for (const op of quantumTurn(8)) useGrover.getState().apply(op);
+    expect(matchResult(useGrover.getState())).toBeNull(); // not measured yet in the store's last response
+    await flush();
+    const result = matchResult(useGrover.getState())!;
+    expect(result.results).toEqual([
+      { competitor: "bot", steps: target + 1, correct: true },
+      { competitor: "quantum", steps: 8, correct: true },
+    ]);
+  });
+
+  it("quantum's turn is optimal rounds of Oracle · Diffuser, then Measure", () => {
+    expect(quantumTurn(2)).toEqual(["oracle", "diffuser", "oracle", "diffuser", "measure"]);
+  });
+});
+
 describe("Grover view helpers", () => {
   it("lays chests out in the squarest grid", () => {
     expect(gridCols(7)).toBe(16); // 16 × 8
@@ -157,5 +212,6 @@ describe("Grover view helpers", () => {
     expect(hintFor({ ...base, rounds: 8 }).kicker).toContain("best stop");
     expect(hintFor({ ...base, rounds: 10 }).kicker).toContain("overshoot");
     expect(hintFor({ ...base, rounds: 1, optimal: null }).kicker).toBe("Round 1");
+    expect(hintFor({ ...base, rounds: 8, measured: 3, bot: 4 }).body).toContain("The classical bot opened 4 chests; you used 8 oracle calls.");
   });
 });

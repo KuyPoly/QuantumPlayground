@@ -192,5 +192,7 @@
     box-shadow: inset 0 0 0 999px rgb(var(--glow) / calc(var(--rel) * 1));
   }
   .chest.target { outline: 2px solid var(--color-target); outline-offset: -2px; }
+  /* You vs Quantum: a chest the player opened and found empty. */
+  .chest.opened { @apply opacity-30 grayscale; }
   .chest.measured::after { @apply absolute inset-[10%] rounded-full border-2 border-red content-['']; }
 }
