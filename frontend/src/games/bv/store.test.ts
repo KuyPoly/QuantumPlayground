@@ -1,0 +1,135 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { RunResponse } from "../../shared/api/run";
+import { DEFAULT_SETTINGS } from "../../shared/types";
+import { canApply, measuredCode, probabilities, progress, queries, secretChance, useBv } from "./store";
+
+// The backend isn't called: run() is a mock that answers with a response shaped like the real one.
+const run = vi.hoisted(() => vi.fn());
+vi.mock("../../shared/api/run", () => ({ createRunner: () => run }));
+
+function fakeResponse(body: { ops: string[]; secret: string }): RunResponse {
+  const hit = parseInt(body.secret, 2);
+  const probs = (p: number) => Array.from({ length: 128 }, (_, i) => (i === hit ? p : (1 - p) / 127));
+  const measured = body.ops.includes("measure");
+  const steps = body.ops.filter((op) => op !== "measure").map((op, i) => ({ op, probabilities: probs(0.25 * (i + 1)) }));
+  return {
+    steps,
+    final: { ideal: measured ? { probabilities: probs(0.75), counts: {} } : null!, noisy: null },
+    success_rate: { ideal: measured ? 1 : 0, noisy: null },
+    answer: measured ? body.secret : "",
+    classical: null,
+    noise: { profile: "ideal", channels: [], parameters: {} },
+    circuit: { depth: 0, gate_counts: {}, num_qubits: 8, diagram: null },
+    meta: { N: 128, correct_order: ["h_all", "oracle", "h_all", "measure"], max_ops: 10 },
+  };
+}
+
+const lastBody = () => run.mock.lastCall?.[0];
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+beforeEach(() => {
+  run.mockReset();
+  run.mockImplementation(async (body) => fakeResponse(body));
+  useBv.getState().configure(DEFAULT_SETTINGS);
+});
+
+describe("BV store", () => {
+  it("starts with a random 7-bit secret and asks for the starting state", async () => {
+    useBv.getState().begin("match");
+    expect(useBv.getState().secret).toMatch(/^[01]{7}$/);
+    expect(lastBody().ops).toEqual([]);
+    await flush();
+    expect(useBv.getState().response).not.toBeNull();
+  });
+
+  it("learn mode can change the secret until play starts; a match can't", async () => {
+    const g = useBv.getState();
+    g.begin("learn");
+    g.setSecret("1011001");
+    g.setSecret("101"); // wrong length: ignored
+    await flush();
+    expect(useBv.getState().secret).toBe("1011001");
+    g.apply("h_all");
+    g.setSecret("0000001");
+    expect(useBv.getState().secret).toBe("1011001");
+
+    g.begin("match");
+    const hidden = useBv.getState().secret;
+    g.setSecret("0000001");
+    expect(useBv.getState().secret).toBe(hidden);
+  });
+
+  it("sends the whole op list on every change; undo and reset shorten it", async () => {
+    const g = useBv.getState();
+    g.begin("match");
+    await flush();
+    g.apply("h_all");
+    g.apply("oracle");
+    expect(lastBody().ops).toEqual(["h_all", "oracle"]);
+    g.undo();
+    expect(lastBody().ops).toEqual(["h_all"]);
+    g.reset();
+    expect(lastBody().ops).toEqual([]);
+  });
+
+  it("buttons wait for the first answer, and nothing goes after measure", async () => {
+    const g = useBv.getState();
+    g.begin("match");
+    g.apply("h_all"); // no response yet
+    expect(useBv.getState().ops).toEqual([]);
+    await flush();
+    g.apply("measure");
+    g.apply("oracle");
+    expect(useBv.getState().ops).toEqual(["measure"]);
+  });
+
+  it("tracks progress along the correct order", () => {
+    expect(progress({ ops: [] })).toBe(0);
+    expect(progress({ ops: ["h_all", "oracle"] })).toBe(2);
+    expect(progress({ ops: ["oracle"] })).toBeNull();
+    expect(progress({ ops: ["h_all", "oracle", "h_all", "measure"] })).toBe(4);
+  });
+
+  it("stops at the backend's op limit, keeping room for measure", async () => {
+    useBv.getState().begin("match");
+    await flush();
+    const s = { ...useBv.getState(), ops: Array(9).fill("h_all") };
+    expect(canApply(s, "oracle")).toBe(false);
+    expect(canApply(s, "measure")).toBe(true);
+  });
+
+  it("a failed click is undone and shows the error; Try again resends", async () => {
+    const g = useBv.getState();
+    g.begin("match");
+    await flush();
+    run.mockRejectedValueOnce(new Error("Start the backend to play"));
+    g.apply("oracle");
+    await flush();
+    expect(useBv.getState().ops).toEqual([]);
+    expect(useBv.getState().error).toBe("Start the backend to play");
+
+    useBv.getState().retry();
+    await flush();
+    expect(useBv.getState().error).toBeNull();
+  });
+
+  it("reads probabilities mid-game from the last step, and the answer after measure", async () => {
+    const g = useBv.getState();
+    g.begin("learn");
+    g.setSecret("1011001");
+    await flush();
+    expect(probabilities(useBv.getState())).toEqual([]); // no gates yet
+
+    g.apply("h_all");
+    g.apply("oracle");
+    await flush();
+    expect(secretChance(useBv.getState())).toBe(0.5); // second step
+    expect(measuredCode(useBv.getState())).toBeNull();
+
+    g.apply("measure");
+    await flush();
+    const s = useBv.getState();
+    expect(queries(s)).toBe(1);
+    expect(measuredCode(s)).toBe("1011001");
+  });
+});
