@@ -1,0 +1,195 @@
+/* Quantum Playground: one Tailwind stylesheet, "Quantum Island" world (flat wood, parchment and sea glass). */
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fredoka", "Nunito", system-ui, sans-serif;
+  --font-sans: "Nunito", system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  --font-math: "Cambria Math", "STIX Two Text", Georgia, serif;
+
+  /* Scene */
+  --color-sky: #63c2ea;
+  --color-sea: #28b0c6;
+  --color-sand: #e9c88a;
+  --color-palm: #2f9e4f;
+
+  /* Wood and parchment */
+  --color-ink: #3e2410;
+  --color-ink-soft: #6b4a2a;
+  --color-wood: #d9a05b;
+  --color-wood-l: #e6b473;
+  --color-wood-d: #8b5a2b;
+  --color-plank: #f9e8c0;
+  --color-paper: #fff6dc;
+  --color-opt: #fff4d6;
+  --color-opt-line: #c9985c;
+  --color-opt-on: #ffe8a8;
+  --color-rule: #dcc28c;
+  --color-chip: #f3dfae;
+  --color-gold: #f9c23c;
+  --color-gold-d: #9a6410;
+  --color-gold-l: #ffe08a;
+
+  /* Sea glass (data panels) */
+  --color-glass: #1f3442;
+  --color-glass-2: #142530;
+  --color-glass-t: #c9dce4;
+  --color-glass-line: rgb(255 255 255 / 0.28);
+  --color-lcd: #0b2412;
+  --color-lcd-on: #5cff7a;
+  --color-lcd-sub: #9bf0ae;
+
+  /* Data and results */
+  --color-pos: #29b6f6;
+  --color-neg: #ff6b5b;
+  --color-target: #f9d45c;
+  --color-ok: #2e9b4f;
+  --color-ok-l: #8fe3a0;
+  --color-bad: #c0392b;
+  --color-red: #e5252f;
+
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --animate-bob: bob 3.2s ease-in-out infinite;
+  --animate-pop: pop 0.5s var(--ease-bounce);
+  --animate-rise: rise 0.35s var(--ease-out);
+  --animate-fade: fade 0.2s var(--ease-out);
+  --animate-nudge: nudge 1.4s var(--ease-out) infinite;
+
+  @keyframes bob {
+    50% { transform: translateY(-5px) rotate(-2deg); }
+  }
+  @keyframes pop {
+    0% { transform: scale(0.6); }
+    60% { transform: scale(1.2); }
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(6px); }
+  }
+  @keyframes fade {
+    from { opacity: 0; }
+  }
+  @keyframes nudge {
+    0%, 60%, 100% { transform: translateY(0); }
+    30% { transform: translateY(-4px); }
+  }
+}
+
+/* One accent for the whole island (gold). The theme classes stay so teammates' wrappers still work. */
+@theme inline {
+  --color-acc: var(--acc);
+  --color-acc-d: var(--acc-d);
+  --color-acc-ink: var(--acc-ink);
+}
+:root, .theme-grover, .theme-bv, .theme-qft, .theme-compare {
+  --acc: #f9c23c; --acc-d: #9a6410; --acc-ink: #3e2410;
+  /* Chest probability tint (sea-glass cyan). */
+  --glow: 120 240 255;
+  /* Wood depth: a solid lip under raised wood and parchment. */
+  --lip: 0 4px 0 rgb(90 55 20 / 0.45);
+}
+
+@layer base {
+  html { color-scheme: light; }
+  body {
+    @apply min-h-dvh bg-sand font-sans text-[15px] leading-normal text-ink antialiased;
+  }
+  h1, h2, h3, h5 { @apply font-display font-semibold text-balance; }
+  ::selection { @apply bg-gold text-ink; }
+  :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; box-shadow: 0 0 0 6px #fff; }
+  button:not(:disabled), [role="button"] { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  input[type="range"], input[type="checkbox"], input[type="radio"] { accent-color: var(--color-gold-d); }
+  table { font-variant-numeric: tabular-nums; }
+  * { scrollbar-color: var(--color-wood-d) transparent; scrollbar-width: thin; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { animation: none !important; transition: none !important; }
+  }
+}
+
+@layer components {
+  /* Parchment plank. */
+  .card { @apply flex flex-col gap-2 rounded-2xl border-3 border-wood-d bg-plank p-5 text-ink; box-shadow: var(--lip); }
+
+  /* Wood button; .pri is gold, .ghost is parchment, .big for the main action. */
+  .btn {
+    @apply inline-flex h-10 items-center justify-center gap-2 rounded-[10px] border-3 border-wood-d bg-wood px-3.5 font-display text-[15px] font-semibold whitespace-nowrap text-ink no-underline transition duration-100 ease-out [&_svg]:size-4;
+    box-shadow: 0 3px 0 rgb(90 55 20 / 0.5);
+  }
+  .btn:hover:not(:disabled) { @apply bg-wood-l; }
+  .btn:active:not(:disabled) { @apply translate-y-[3px]; box-shadow: 0 0 0 rgb(90 55 20 / 0.5); }
+  .btn:disabled { @apply opacity-50; }
+  .btn.pri { @apply border-gold-d bg-gold; }
+  .btn.pri:hover:not(:disabled) { @apply bg-gold-l; }
+  .btn.ghost { @apply border-opt-line bg-opt; }
+  .btn.ghost:hover:not(:disabled) { @apply bg-opt-on; }
+  .btn.big { @apply h-13 rounded-xl px-7 text-xl; }
+
+  /* Hanging wood sign: a board on two posts. */
+  .sign {
+    @apply relative mx-auto mt-4 w-full max-w-xl rounded-2xl border-4 border-wood-d bg-[#d39550] px-6 py-2.5 text-center font-display text-[clamp(22px,3.2vw,34px)] leading-tight font-bold text-[#4a2a10];
+    box-shadow: 0 5px 0 rgb(90 55 20 / 0.45);
+  }
+  .sign::before, .sign::after { @apply absolute -top-4 h-4 w-1 bg-ink-soft content-['']; }
+  .sign::before { left: 22%; }
+  .sign::after { right: 22%; }
+
+  /* Speech bubble from the parrot (tail points down-left). */
+  .bubble {
+    @apply relative flex flex-col gap-2 rounded-2xl border-3 border-wood-d bg-paper px-4 py-3 text-ink;
+    box-shadow: var(--lip);
+  }
+  .bubble::after {
+    @apply absolute -bottom-[15px] left-12 size-0 border-x-[9px] border-t-[12px] border-x-transparent border-t-wood-d content-[''];
+  }
+
+  /* Sea-glass data panel. */
+  .glass { @apply rounded-2xl border-2 border-glass-line bg-glass text-white; }
+
+  /* Choice tile. */
+  .opt {
+    @apply flex cursor-pointer flex-col gap-0.5 rounded-xl border-2 border-opt-line bg-opt px-3 py-2 text-left text-ink transition duration-150 ease-out hover:border-[#e39a00];
+  }
+  .opt.on, .opt:has(:checked) { @apply border-[#c47a00] bg-opt-on; box-shadow: inset 0 0 0 2px #e39a00; }
+  .opt:has(:focus-visible) { outline: 3px solid var(--color-ink); outline-offset: 2px; }
+
+  /* Round wood action button; .hot rings the suggested next move. */
+  .rb {
+    @apply grid size-[70px] flex-none place-items-center rounded-full border-4 border-[#7a4a1e] bg-wood font-display text-xs sm:text-[15px] leading-tight font-bold text-[#4a2a10] transition duration-100 ease-out [&_svg]:size-8 sm:size-24;
+    box-shadow: 0 5px 0 #7a4a1e;
+  }
+  .rb:hover:not(:disabled) { @apply bg-wood-l; }
+  .rb:active:not(:disabled) { @apply translate-y-[5px]; box-shadow: 0 0 0 #7a4a1e; }
+  .rb:disabled { @apply opacity-50; }
+  .rb.hot { @apply bg-gold motion-safe:animate-nudge; outline: 4px solid #fff3b0; outline-offset: 3px; }
+  .bcap { @apply rounded-full bg-ink px-2.5 py-0.5 text-center text-balance font-display text-xs leading-tight font-semibold text-paper; }
+
+  /* LCD readout. */
+  .lcd { @apply rounded-lg border-3 border-ink bg-lcd px-3 py-1 text-lcd-sub; }
+
+  /* Tracker pill (done / now / next). */
+  .tp { @apply flex items-center gap-1.5 rounded-full border-3 border-wood-d bg-paper/70 px-3 py-0.5 font-display text-sm font-semibold text-ink-soft; }
+  .tp.on { @apply border-gold-d bg-gold text-ink; }
+  .tp.done { @apply border-ok bg-ok-l text-[#1f5a2b]; }
+
+  .kbd { @apply inline-grid h-6 min-w-6 place-items-center rounded-md border-2 border-wood-d bg-paper px-1 font-mono text-xs font-bold text-ink; }
+  .tok { @apply rounded-md border border-opt-line bg-chip px-2 py-0.5 font-mono text-xs text-ink; }
+  .tok.on { @apply border-gold-d bg-gold-l; }
+
+  /* Grover board: fit the grid (7 qubits = 16 × 8 chests of 62:54) inside its container. */
+  .board { width: min(100cqw - 24px, (100cqh - 40px) * var(--cols) / var(--rows) * 62 / 54); }
+  /* A chest: wood body, darker lid band; the cyan tint is the chest's probability (data). */
+  .chest {
+    @apply relative aspect-[62/54] overflow-hidden rounded-[4px] bg-[#a8692f] transition-[box-shadow] duration-500 ease-out;
+    /* hard-stop bands: lid, strap and lock, not a colour blend */
+    background-image: linear-gradient(#f9c23c, #f9c23c), linear-gradient(#c98a45 0 36%, #5a3414 36% 46%, transparent 46%);
+    background-size: 16% 18%, 100% 100%;
+    background-position: 50% 42%, 0 0;
+    background-repeat: no-repeat;
+    box-shadow: inset 0 0 0 999px rgb(var(--glow) / calc(var(--rel) * 1));
+  }
+  .chest.target { outline: 2px solid var(--color-target); outline-offset: -2px; }
+  .chest.measured::after { @apply absolute inset-[10%] rounded-full border-2 border-red content-['']; }
+}

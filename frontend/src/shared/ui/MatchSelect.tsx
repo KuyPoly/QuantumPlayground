@@ -9,20 +9,14 @@ interface Props {
 
 export default function MatchSelect({ value, onChange }: Props) {
   return (
-    <fieldset className="field">
-      <legend>Match</legend>
-      <div className="choice-list">
+    <fieldset className="m-0 border-0 p-0">
+      <legend className="mb-1.5 font-display text-lg font-bold">1. Who plays?</legend>
+      <div className="grid grid-cols-3 gap-2">
         {MATCH_TYPES.map((m) => (
-          <label key={m.value} className={`choice ${m.value === value ? "is-selected" : ""}`}>
-            <input
-              type="radio"
-              name="match"
-              value={m.value}
-              checked={m.value === value}
-              onChange={() => onChange(m.value)}
-            />
-            <strong>{m.label}</strong>
-            <span>{m.description}</span>
+          <label key={m.value} className="opt">
+            <input type="radio" name="match" value={m.value} checked={m.value === value} onChange={() => onChange(m.value)} className="sr-only" />
+            <b className="font-display text-sm leading-tight font-bold sm:text-base">{m.label}</b>
+            <span className="hidden text-[13px] leading-snug text-ink-soft sm:block">{m.description}</span>
           </label>
         ))}
       </div>

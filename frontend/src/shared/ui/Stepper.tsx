@@ -1,6 +1,4 @@
-// Shared UI: Stepper. Numbered progress track (done ✓ / now / next) for the game header.
-
-import "./ui.css";
+// Shared UI: Stepper. Tracker pills (done ✓ / now / next) for the game header.
 
 interface Props {
   steps: string[];
@@ -16,13 +14,13 @@ const CHECK = (
 
 export default function Stepper({ steps, current }: Props) {
   return (
-    <ol className="track" aria-label="Progress">
+    <ol className="mx-auto hidden items-center gap-1.5 lg:flex" aria-label="Progress">
       {steps.map((label, i) => {
-        const state = i < current ? "done" : i === current ? "now" : "";
+        const done = i < current;
+        const now = i === current;
         return (
-          <li key={label} className={`tk ${state}`} aria-current={i === current ? "step" : undefined}>
-            {i > 0 && <hr aria-hidden="true" />}
-            <i>{i < current ? CHECK : i + 1}</i>
+          <li key={label} className={`tp whitespace-nowrap transition duration-200 ${done ? "done" : now ? "on" : ""}`} aria-current={now ? "step" : undefined}>
+            {done ? CHECK : <span className="tabular-nums">{i + 1}</span>}
             <span>{label}</span>
           </li>
         );

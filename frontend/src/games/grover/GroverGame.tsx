@@ -9,7 +9,7 @@ import { deg, pct } from "../../shared/ui/format";
 import GameSetup from "../../shared/ui/GameSetup";
 import Intro, { type IntroStep } from "../../shared/ui/Intro";
 import Lamp from "../../shared/ui/Lamp";
-import Menu from "../../shared/ui/Menu";
+import Menu, { ICONS } from "../../shared/ui/Menu";
 import Stepper from "../../shared/ui/Stepper";
 import ArrowView from "./components/ArrowView";
 import Board from "./components/Board";
@@ -27,7 +27,6 @@ import {
   useGrover,
   type GroverOp,
 } from "./store";
-import "./grover.css";
 
 const INTRO_STEPS: IntroStep[] = [
   { key: "1", name: "Oracle", gate: "Phase flip on the target", does: "Flips the sign of the treasure's amplitude. Its chance stays the same.", learn: "A phase is information a measurement cannot see." },
@@ -35,6 +34,9 @@ const INTRO_STEPS: IntroStep[] = [
   { key: "3", name: "Measure", gate: "Read all qubits", does: "Opens one chest, picked with probability amplitude².", learn: "Stop after about π/4·√N rounds. More rounds overshoot." },
   { key: "U", name: "Undo · Reset", gate: "Change your circuit", does: "Remove the last step, or start again from the equal superposition.", learn: "Try too few, the best and too many rounds and compare." },
 ];
+
+// Highlighted maths row.
+const HI = "rounded-r-md !border-gold-d bg-gold-l font-bold";
 
 const LABELS = { oracle: "Oracle", diffuser: "Diffuser", measure: "Measure" };
 
@@ -72,10 +74,10 @@ export default function GroverGame() {
 
   if (!s.settings) {
     return (
-      <div className="grover">
+      <div className="theme-grover">
         <GameSetup
           title="Treasure Hunt"
-          intro="Find the hidden treasure among 2^n chests. Grover's search needs about √N looks; a classical search needs about N/2."
+          intro="Find the hidden treasure among 2ⁿ chests. Grover's search needs about √N looks; a classical search needs about N/2."
           onStart={s.configure}
         />
       </div>
@@ -100,39 +102,43 @@ export default function GroverGame() {
     s.apply(op);
   };
 
+  // The suggested next move (learn mode), ringed on the dock.
+  const next = ACTIONS[step]?.op;
+  const hot = learn && !s.loading && next && canApply(s, next) ? next : undefined;
+
   return (
-    <div className="qp light theme-grover grover-game game-screen">
+    <div className="theme-grover game-screen flex min-h-dvh flex-col lg:h-dvh lg:overflow-hidden">
       <Menu game="grover" title="Treasure Hunt" subtitle={`Grover's search · ${size} chests · ${n} qubits`} onBack={s.leave} onHelp={() => setHelpOpen(true)}>
         <Stepper steps={["Oracle", "Diffuser", "Measure"]} current={step} />
       </Menu>
 
-      <section className="game">
-        <div className="col">
-          <div className="stage">
-            <div className="shead">
+      <section className="grid flex-1 gap-3 px-3 pt-3 pb-3 sm:px-4 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="flex min-w-0 flex-col gap-3 lg:min-h-0">
+          <div className="glass flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
+            <div className="flex min-h-[58px] items-center gap-3 px-4 py-2">
               <Lamp
                 state={measured !== null ? (measured === s.target ? "ok" : "bad") : s.loading ? "on" : "off"}
                 label={measured !== null ? (measured === s.target ? "Found the treasure" : "Empty chest") : s.loading ? "Running" : "Idle"}
               />
-              <div className="mode">
-                <b>{learn ? "Learn mode" : "Match"}</b>
-                <span>
+              <div className="min-w-0">
+                <b className="block font-display text-[15px] font-semibold">{learn ? "Learn mode" : "Match"}</b>
+                <span className="block truncate text-[13px] text-glass-t">
                   {learn ? (picked ? `Treasure in chest ${s.target}` : "Pick a chest for the treasure") : measured !== null ? `Treasure was in chest ${s.target}` : "Treasure hidden"}
                 </span>
               </div>
-              <span className="sp" />
-              {s.loading && <span className="busy">Running on the simulator…</span>}
+              <span className="flex-1" />
+              {s.loading && <span className="hidden text-xs text-glass-t motion-safe:animate-pulse sm:inline">Running on the simulator…</span>}
               {chance !== null && (
-                <div className="chance">
-                  <span>Treasure chance</span>
-                  <b>{pct(chance)}</b>
+                <div className="lcd text-right">
+                  <b key={chance} className="block font-display text-[22px] leading-none font-semibold text-lcd-on tabular-nums motion-safe:animate-pop">{pct(chance)}</b>
+                  <span className="block text-xs">Treasure chance</span>
                 </div>
               )}
             </div>
             {s.error && (
-              <p className="banner" role="alert">
+              <p className="m-0 flex items-center gap-3 bg-neg/20 px-4 py-2 font-bold text-[#ffd0c9]" role="alert">
                 {s.error}
-                <button className="btn" onClick={s.retry}>
+                <button className="btn ml-auto h-8 text-xs" onClick={s.retry}>
                   Try again
                 </button>
               </p>
@@ -145,27 +151,29 @@ export default function GroverGame() {
               hidden={!learn && measured === null}
               onPick={learn && s.ops.length === 0 ? s.pickTarget : undefined}
             />
-            <div className="legend">
-              <span><i className="sw glow" />brighter chest: higher chance</span>
-              <span><i className="sw gold" />treasure</span>
-              <span><i className="ring" />measured chest</span>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 px-4 py-2 text-xs text-glass-t">
+              <span><i className="mr-1.5 inline-block size-2.5 rounded-[3px] bg-[rgb(var(--glow))] align-[-1px]" />brighter chest: higher chance</span>
+              <span><i className="mr-1.5 inline-block size-2.5 rounded-[3px] align-[-1px] ring-2 ring-target ring-inset" />treasure</span>
+              <span><i className="mr-1.5 inline-block size-3 rounded-full border-2 border-red align-[-2px]" />measured chest</span>
             </div>
           </div>
 
-          <div className="actions">
+          <div className="flex flex-none items-start justify-center gap-2 sm:gap-6">
             {ACTIONS.map((a) => (
-              <button key={a.op} className="act" disabled={!canApply(s, a.op) || s.loading} onClick={() => act(a.op)} aria-keyshortcuts={a.key}>
-                <span className="kbd">{a.key}</span>
-                <b>{LABELS[a.op]}</b>
-                <small>{a.sub}</small>
-              </button>
+              <div key={a.op} className="flex w-[78px] flex-col items-center gap-1.5 sm:w-[120px]">
+                <button className={`rb flex-col gap-0 ${hot === a.op ? "hot" : ""}`} disabled={!canApply(s, a.op) || s.loading} onClick={() => act(a.op)} aria-keyshortcuts={a.key}>
+                  <span className="text-xs font-semibold opacity-75">{a.key}</span>
+                  {LABELS[a.op]}
+                </button>
+                <span className="bcap">{a.sub}</span>
+              </div>
             ))}
-            <div className="acts2">
-              <button className="btn" onClick={s.undo} disabled={s.ops.length === 0} aria-keyshortcuts="U">
-                Undo
+            <div className="flex flex-col gap-2 self-center">
+              <button className="btn h-9 px-3 text-sm" onClick={s.undo} disabled={s.ops.length === 0} aria-keyshortcuts="U">
+                {ICONS.undo} Undo
               </button>
-              <button className="btn" onClick={s.reset} disabled={s.ops.length === 0}>
-                Reset
+              <button className="btn h-9 px-3 text-sm" onClick={s.reset} disabled={s.ops.length === 0}>
+                {ICONS.reset} Reset
               </button>
             </div>
           </div>
@@ -177,31 +185,31 @@ export default function GroverGame() {
           />
         </div>
 
-        <aside className="rail">
+        <aside className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
           <CoachCard mode={learn ? "learn" : "match"} picked={picked} lastOp={lastOp} rounds={rounds} optimal={optimal} chance={chance} measured={measured} target={s.target} size={size} />
-          <div className="card maths">
-            <div className="mhead">
-              <b>The maths, live</b>
+          <div className="card gap-1.5 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="m-0 text-base font-bold">The maths, live</h3>
               {learn && (
-                <button className="btn ghost" onClick={() => setRoundsOpen(true)}>
+                <button className="btn ghost h-8 px-2.5 text-xs" onClick={() => setRoundsOpen(true)}>
                   Rounds so far
                 </button>
               )}
             </div>
             <ArrowView theta={theta} rounds={rounds} optimal={optimal} />
-            <dl className="mrows">
+            <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-1 [&_dd]:m-0 [&_dd]:border-l-3 [&_dd]:border-transparent [&_dd]:px-2 [&_dd]:py-px [&_dd]:font-math [&_dd]:text-[15px] [&_dt]:text-[12px] [&_dt]:text-ink-soft">
               <dt>chests</dt>
               <dd>N = 2<sup>{n}</sup> = {size}</dd>
               <dt>start angle</dt>
               <dd>θ = asin(1/√N) = {theta === null ? "…" : deg(theta)}</dd>
               <dt>best number of rounds</dt>
-              <dd className={rounds === optimal ? "hi" : undefined}>k = ⌊π / 4θ⌋ = {optimal ?? "…"}</dd>
+              <dd className={rounds === optimal ? HI : undefined}>k = ⌊π / 4θ⌋ = {optimal ?? "…"}</dd>
               <dt>rounds done</dt>
               <dd>{rounds}</dd>
               {success && (
                 <>
                   <dt>success rate (shots)</dt>
-                  <dd className="hi">
+                  <dd className={HI}>
                     ideal {pct(success.ideal)}
                     {success.noisy !== null && ` · noisy ${pct(success.noisy)}`}
                   </dd>

@@ -6,7 +6,6 @@ import {
   NOISE_PROFILES,
   type NoiseChannel,
   type NoiseLevel,
-  type NoiseProfile,
   type NoiseSettings,
 } from "../types";
 
@@ -36,35 +35,37 @@ export default function NoiseSelect({ value, onChange }: Props) {
   }
 
   return (
-    <div className="field">
-      <label className="field__label">
-        Noise profile
-        <select value={value.profile} onChange={(e) => onChange({ ...value, profile: e.target.value as NoiseProfile })}>
-          {NOISE_PROFILES.map((p) => (
-            <option key={p.value} value={p.value}>
-              {p.label}
-            </option>
-          ))}
-        </select>
-      </label>
+    <fieldset className="m-0 grid gap-2 border-0 p-0">
+      <legend className="mb-1.5 font-display text-lg font-bold">3. Noise</legend>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {NOISE_PROFILES.map((p) => (
+          <label key={p.value} className="opt justify-center py-1.5 text-center">
+            <input type="radio" name="noise" value={p.value} checked={p.value === value.profile} onChange={() => onChange({ ...value, profile: p.value })} className="sr-only" />
+            <b className="font-display text-sm leading-tight font-bold sm:text-[15px]">{p.label}</b>
+          </label>
+        ))}
+      </div>
 
       {/* Channels, each with its own level: only shown for Custom */}
       {value.profile === "custom" && (
-        <fieldset className="field">
-          <legend>Channels</legend>
+        <fieldset className="m-0 grid gap-1 rounded-xl border-2 border-opt-line bg-opt p-3 motion-safe:animate-rise">
+          <legend className="sr-only">Custom channels</legend>
           {NOISE_CHANNELS.map((c) => {
             const picked = find(c.value);
             return (
-              <div key={c.value}>
-                <label>
-                  <input type="checkbox" checked={!!picked} onChange={() => toggle(c.value)} /> {c.label}:{" "}
-                  <span className="muted">{c.description}</span>
-                </label>{" "}
+              <div key={c.value} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-1 py-1">
+                <label className="flex flex-1 cursor-pointer items-center gap-2">
+                  <input type="checkbox" checked={!!picked} onChange={() => toggle(c.value)} className="size-4" />
+                  <span>
+                    <b className="font-bold">{c.label}</b> <span className="text-sm text-ink-soft">{c.description}</span>
+                  </span>
+                </label>
                 {picked && (
                   <select
                     aria-label={`${c.label} level`}
                     value={picked.level}
                     onChange={(e) => setLevel(c.value, e.target.value as NoiseLevel)}
+                    className="h-8 rounded-lg border-2 border-opt-line bg-paper px-2 text-sm text-ink"
                   >
                     {NOISE_LEVELS.map((l) => (
                       <option key={l.value} value={l.value}>
@@ -76,11 +77,11 @@ export default function NoiseSelect({ value, onChange }: Props) {
               </div>
             );
           })}
-          {value.channels.length === 0 && <small className="muted">Tick at least one channel.</small>}
+          {value.channels.length === 0 && <small className="font-semibold text-bad">Tick at least one channel.</small>}
         </fieldset>
       )}
 
-      <small className="muted">Illustrative device profiles, simulated with Qiskit Aer.</small>
-    </div>
+      <small className="text-ink-soft">Illustrative device profiles, simulated with Qiskit Aer.</small>
+    </fieldset>
   );
 }
