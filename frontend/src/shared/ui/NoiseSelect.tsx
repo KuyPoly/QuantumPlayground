@@ -1,4 +1,4 @@
-// Pick a noise profile, or custom channels and level. Simulated with Qiskit Aer on the backend.
+// Pick a noise profile, or custom channels each at low or high. Simulated with Qiskit Aer on the backend.
 
 import {
   NOISE_CHANNELS,
@@ -16,10 +16,22 @@ interface Props {
 }
 
 export default function NoiseSelect({ value, onChange }: Props) {
-  // Tick or untick one channel: remove it if it's already on, add it if it's off
+  // Find a channel in the list (undefined if it's off)
+  function find(channel: NoiseChannel) {
+    return value.channels.find((c) => c.type === channel);
+  }
+
+  // Tick or untick one channel. A newly ticked channel starts at "low".
   function toggle(channel: NoiseChannel) {
-    const on = value.channels.includes(channel);
-    const channels = on ? value.channels.filter((c) => c !== channel) : [...value.channels, channel];
+    const channels = find(channel)
+      ? value.channels.filter((c) => c.type !== channel)
+      : [...value.channels, { type: channel, level: "low" as NoiseLevel }];
+    onChange({ ...value, channels });
+  }
+
+  // Change the level of one ticked channel, keep the others the same
+  function setLevel(channel: NoiseChannel, level: NoiseLevel) {
+    const channels = value.channels.map((c) => (c.type === channel ? { ...c, level } : c));
     onChange({ ...value, channels });
   }
 
@@ -36,30 +48,36 @@ export default function NoiseSelect({ value, onChange }: Props) {
         </select>
       </label>
 
-      {/* Channels and level: only shown for Custom */}
+      {/* Channels, each with its own level: only shown for Custom */}
       {value.profile === "custom" && (
-        <>
-          <fieldset className="field">
-            <legend>Channels</legend>
-            {NOISE_CHANNELS.map((c) => (
-              <label key={c.value}>
-                <input type="checkbox" checked={value.channels.includes(c.value)} onChange={() => toggle(c.value)} />{" "}
-                {c.label}: <span className="muted">{c.description}</span>
-              </label>
-            ))}
-          </fieldset>
-
-          <label className="field__label">
-            Level
-            <select value={value.level} onChange={(e) => onChange({ ...value, level: e.target.value as NoiseLevel })}>
-              {NOISE_LEVELS.map((l) => (
-                <option key={l.value} value={l.value}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </>
+        <fieldset className="field">
+          <legend>Channels</legend>
+          {NOISE_CHANNELS.map((c) => {
+            const picked = find(c.value);
+            return (
+              <div key={c.value}>
+                <label>
+                  <input type="checkbox" checked={!!picked} onChange={() => toggle(c.value)} /> {c.label}:{" "}
+                  <span className="muted">{c.description}</span>
+                </label>{" "}
+                {picked && (
+                  <select
+                    aria-label={`${c.label} level`}
+                    value={picked.level}
+                    onChange={(e) => setLevel(c.value, e.target.value as NoiseLevel)}
+                  >
+                    {NOISE_LEVELS.map((l) => (
+                      <option key={l.value} value={l.value}>
+                        {l.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            );
+          })}
+          {value.channels.length === 0 && <small className="muted">Tick at least one channel.</small>}
+        </fieldset>
       )}
 
       <small className="muted">Illustrative device profiles, simulated with Qiskit Aer.</small>
