@@ -25,9 +25,9 @@ export interface GameSettings {
 export const QUBITS = { min: 7, default: 7, max: 10 } as const;
 
 export const NOISE_PROFILES: { value: NoiseProfile; label: string }[] = [
-  { value: "ideal", label: "Ideal" },
-  { value: "low-noise", label: "Low-noise" },
-  { value: "noisy", label: "Noisy" },
+  { value: "ideal", label: "Ideal simulator" },
+  { value: "low-noise", label: "Low-noise device" },
+  { value: "noisy", label: "Noisy device" },
   { value: "custom", label: "Custom" },
 ];
 
