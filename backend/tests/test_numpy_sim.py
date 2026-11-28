@@ -55,13 +55,32 @@ def test_qft_of_zero_state_is_uniform():
     result = NumpySimulator.simulate_qft(
         initial_state=initial_state,
         n_qubits=3,
-        operations=["qft_layer", "swap", "measure"],
+        operations=["qft_layer"] * 3 + ["swap", "measure"],
     )
 
     assert np.allclose(
         result["final_probabilities"],
         [1 / 8] * 8,
     )
+
+
+@pytest.mark.parametrize("n", [7, 8])
+def test_qft_complex_state_matches_fourier_transform(n):
+    rng = np.random.default_rng(n)
+    size = 2**n
+    state = NumpySimulator.amplitude_state(
+        rng.normal(size=size) + 1j * rng.normal(size=size), n
+    )
+    result = NumpySimulator.simulate_qft(state, n, ["qft_layer"] * n + ["swap", "measure"])
+    expected = np.fft.ifft(state, norm="ortho")
+    np.testing.assert_allclose(result["state"], expected, atol=1e-12, rtol=0)
+    assert len(result["steps"]) == n + 2
+
+
+@pytest.mark.parametrize("operations", [["qft_layer"] * 8, ["measure", "swap"], ["swap"] * 10])
+def test_qft_rejects_invalid_operation_history(operations):
+    with pytest.raises(ValueError):
+        NumpySimulator.simulate_qft(NumpySimulator.zero_state(7), 7, operations)
 
 
 def test_invalid_state_size():

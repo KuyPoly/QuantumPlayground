@@ -91,6 +91,7 @@ class NumpySimulator:
             np.linalg.norm(state),
             1.0,
             atol=NumpySimulator.TOLERANCE,
+            rtol=0.0,
         ):
             raise ValueError("State vector must be normalized.")
 
@@ -414,33 +415,19 @@ class NumpySimulator:
     def qft_layer(
         state: np.ndarray,
         n_qubits: int,
+        layer: int,
     ) -> np.ndarray:
-        """Apply the QFT gate layer, without final bit-reversal swaps.
+        """Apply one QFT layer, starting with the most significant qubit."""
+        if not 0 <= layer < n_qubits:
+            raise ValueError(f"The QFT on {n_qubits} qubits has only {n_qubits} layers.")
 
-        The separate 'swap' operation allows the frontend to expose
-        the final qubit swaps as a user-controlled operation.
-        """
-        result = state.copy()
-
-        # QFT circuit using little-endian qubit ordering.
-        for target in range(n_qubits):
-            result = NumpySimulator.apply_h(
-                result,
-                n_qubits,
-                target,
+        qubit = n_qubits - 1 - layer
+        result = NumpySimulator.apply_h(state, n_qubits, qubit)
+        for lower_qubit in reversed(range(qubit)):
+            angle = math.pi / (2 ** (qubit - lower_qubit))
+            result = NumpySimulator.apply_controlled_phase(
+                result, n_qubits, qubit, lower_qubit, angle
             )
-
-            for control in range(target + 1, n_qubits):
-                angle = math.pi / (2 ** (control - target))
-
-                result = NumpySimulator.apply_controlled_phase(
-                    result,
-                    n_qubits,
-                    control,
-                    target,
-                    angle,
-                )
-
         return result
 
     @staticmethod
@@ -474,27 +461,25 @@ class NumpySimulator:
         The caller is responsible for encoding the tune into the
         initial state using the same convention as the QFT game module.
         """
+        if n_qubits < 1:
+            raise ValueError("At least one qubit is required.")
+        if len(operations) > n_qubits + 2:
+            raise ValueError(f"Too many operations: at most {n_qubits + 2} for {n_qubits} qubits.")
         state = NumpySimulator.validate_state(
             initial_state,
             n_qubits,
         )
 
         steps = []
-        measured = False
+        layer = 0
 
-        for operation in operations:
+        for index, operation in enumerate(operations):
             if operation == "measure":
-                if measured:
-                    raise ValueError("Measurement can only occur once.")
-
-                measured = True
-                continue
-
-            if measured:
-                raise ValueError("No operations are allowed after measurement.")
-
-            if operation == "qft_layer":
-                state = NumpySimulator.qft_layer(state, n_qubits)
+                if index != len(operations) - 1:
+                    raise ValueError("Measurement must be the last operation.")
+            elif operation == "qft_layer":
+                state = NumpySimulator.qft_layer(state, n_qubits, layer)
+                layer += 1
 
             elif operation == "swap":
                 state = NumpySimulator.qft_swaps(state, n_qubits)

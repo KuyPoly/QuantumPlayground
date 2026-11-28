@@ -1,8 +1,8 @@
 from enum import Enum
 from math import pi, sqrt
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
 
 MIN_QUBITS = 7
@@ -194,34 +194,33 @@ class BvRequest(RunRequest):
         return self
 
 
+class QftNotes(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    notes: list[StrictInt] = Field(min_length=1)
+
+
+class QftSamples(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    samples: list[float] = Field(min_length=1)
+
+
 class QftRequest(RunRequest):
-    """Melody Detective / Quantum Fourier Transform request.
+    """Melody Detective / Quantum Fourier Transform request."""
 
-    `tune` carries the prepared input samples/amplitudes supplied by the
-    frontend. The game module/executor is responsible for the agreed encoding
-    into the n-qubit input state.
-    """
-
-    tune: list[float] = Field(
-        min_length=1,
-        description="Input tune samples or amplitudes for QFT state preparation.",
+    tune: QftNotes | QftSamples | list[float] = Field(
+        description="Frequency bins as {notes: [...]}, or 2^n real samples as {samples: [...]} or a plain array.",
     )
+    classical_algorithm: Literal["dft", "fft"] = "dft"
+    seed: int | None = Field(default=None, ge=0, le=2**63 - 1)
 
-    @model_validator(mode="after")
-    def validate_qft_request(self) -> "QftRequest":
-        allowed_ops = {"qft_layer", "swap", "measure"}
-        unknown_ops = set(self.ops) - allowed_ops
-        if unknown_ops:
-            raise ValueError(
-                f"Unsupported QFT operation(s): {sorted(unknown_ops)}."
-            )
-
-        if len(self.ops) > self.n_qubits + 2:
-            raise ValueError(
-                f"QFT accepts at most {self.n_qubits + 2} operations."
-            )
-
-        return self
+    @field_validator("noise", mode="before")
+    @classmethod
+    def accept_low_noise_alias(cls, value: Any) -> Any:
+        if isinstance(value, dict) and value.get("profile") == "low":
+            return {**value, "profile": "low-noise"}
+        return value
 
 
 # Per-step and final simulation results
@@ -249,6 +248,7 @@ class NoisyMeasurementResult(BaseModel):
     """
 
     counts: dict[str, int]
+    success_rate: float | None = Field(default=None, ge=0.0, le=1.0)
 
 
 class FinalResult(BaseModel):
