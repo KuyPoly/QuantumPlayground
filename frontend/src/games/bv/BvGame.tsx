@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { toTokens } from "../../shared/sim/circuit";
+import { useProfile } from "../../shared/store/profile";
 import { sfx } from "../../shared/ui/audio";
 import CircuitView from "../../shared/ui/CircuitView";
 import { pct } from "../../shared/ui/format";
@@ -10,13 +11,14 @@ import GameSetup from "../../shared/ui/GameSetup";
 import Intro, { type IntroStep } from "../../shared/ui/Intro";
 import Lamp from "../../shared/ui/Lamp";
 import Menu, { ICONS } from "../../shared/ui/Menu";
+import ResultModal from "../../shared/ui/ResultModal";
 import Stepper from "../../shared/ui/Stepper";
 import CodeLock from "./components/CodeLock";
 import CoachCard from "./components/CoachCard";
 import ProbChart from "./components/ProbChart";
 import QuestionPanel from "./components/QuestionPanel";
 import { explain } from "./explain";
-import { CORRECT_ORDER, canApply, isMeasured, measuredCode, probabilities, progress, queries, secretChance, useBv, userSolves, type BvOp } from "./store";
+import { CORRECT_ORDER, canApply, isMeasured, measuredCode, probabilities, progress, queries, secretChance, toSaved, useBv, userSolves, matchResult, type BvOp } from "./store";
 
 const INTRO_STEPS: IntroStep[] = [
   { key: "1", name: "H all", gate: "Hadamard on every input qubit", does: "Spreads the state over every possible code at once.", learn: "One question can now check all codes together." },
@@ -41,6 +43,15 @@ export default function BvGame() {
   const [helpOpen, setHelpOpen] = useState(false);
 
   const measured = measuredCode(s);
+  const result = matchResult(s);
+  const done = result !== null;
+
+  // Save each finished match once. `done` only flips back on Play again / Back.
+  useEffect(() => {
+    if (!done || !s.settings) return;
+    const { saved, xp } = toSaved(result, s.settings, userSolves(s));
+    useProfile.getState().addResult(saved, xp);
+  }, [done]); // only on the finish, not on every re-render
 
   useEffect(() => {
     if (measured !== null) (measured === s.secret ? sfx.good : sfx.bad)();
@@ -48,7 +59,7 @@ export default function BvGame() {
 
   // Keyboard: 1 / 2 / 3 run the steps, U undoes.
   useEffect(() => {
-    if (!s.mode || helpOpen) return;
+    if (!s.mode || helpOpen || done) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input, select, textarea")) return;
       const action = ACTIONS.find((a) => a.key === e.key);
@@ -57,7 +68,7 @@ export default function BvGame() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [s, helpOpen]);
+  }, [s, helpOpen, done]);
 
   if (!s.settings) {
     return (
@@ -197,6 +208,8 @@ export default function BvGame() {
           </div>
         </aside>
       </section>
+
+      {result && <ResultModal result={result} onPlayAgain={() => s.begin("match")} onBack={s.leave} />}
 
       {(s.mode === null || helpOpen) && (
         <Intro

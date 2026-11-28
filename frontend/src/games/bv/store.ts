@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { createRunner, type RunResponse } from "../../shared/api/run";
 import { buildMatchResult, type MatchResult } from "../../shared/sim/match";
 import { createRng, randomInt } from "../../shared/sim/rng";
+import type { MatchResult as SavedResult } from "../../shared/store/profile";
 import type { GameSettings } from "../../shared/types";
 
 export type BvOp = "h_all" | "oracle" | "measure";
@@ -195,4 +196,17 @@ export function matchResult(s: Pick<BvState, "mode" | "settings" | "ops" | "resp
   if (s.mode !== "match" || !s.settings || !s.response || measuredCode(s) === null) return null;
   const user = userSolves(s) ? { steps: s.questions.length, correct: s.guess === s.secret } : undefined;
   return buildMatchResult({ game: "bv", match: s.settings.match, qubits: s.settings.qubits, response: s.response, user });
+}
+
+// shortcut: flat XP until the shared XP rules land (D-11), then use those instead.
+const XP = { win: 50, play: 10 };
+
+/** What the profile keeps: you win when your side wins (you, or the circuit you built in Bot vs Quantum). */
+export function toSaved(result: MatchResult, settings: GameSettings, solving: boolean): { saved: SavedResult; xp: number } {
+  const won = result.winner === (solving ? "user" : "quantum");
+  const steps = Object.fromEntries(result.results.map((r) => [r.competitor, r.steps]));
+  return {
+    saved: { game: "bv", match: settings.match, qubits: settings.qubits, noise: settings.noise.profile, steps, won, at: Date.now() },
+    xp: won ? XP.win : XP.play,
+  };
 }
