@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from qiskit.quantum_info import Statevector
 
-from app.engine import grover
+from backend.app.engine.games import grover
 
 N_QUBITS = 7
 
