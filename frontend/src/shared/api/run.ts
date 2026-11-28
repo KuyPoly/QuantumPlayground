@@ -30,11 +30,11 @@ export interface RequestFor {
 export interface RunResponse {
   steps: { op: string; probabilities: number[] }[]; // ideal probabilities after each operation
   final: {
-    ideal: { probabilities: number[]; counts: Record<string, number> };
+    ideal: { probabilities: number[]; counts: Record<string, number> } | null; // null until measure
     noisy: { counts: Record<string, number> } | null; // null when noise is Ideal
   };
   success_rate: { ideal: number; noisy: number | null }; // correct shots ÷ shots
-  answer: string;
+  answer: string | null; // the most common measured bitstring; null until measure
   classical: { answer: string; steps: number } | null; // the bot's result
   noise: { profile: string; channels: { type: string; level: string }[]; parameters: Record<string, unknown> };
   circuit: { depth: number; gate_counts: Record<string, number>; num_qubits: number; diagram: unknown };

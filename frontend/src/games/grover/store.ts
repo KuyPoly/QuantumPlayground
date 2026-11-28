@@ -3,7 +3,9 @@
 
 import { create } from "zustand";
 import { createRunner, type RunResponse } from "../../shared/api/run";
+import { buildMatchResult, type MatchResult } from "../../shared/sim/match";
 import { createRng, randomInt } from "../../shared/sim/rng";
+import { useResults } from "../../shared/store/results";
 import type { GameSettings } from "../../shared/types";
 
 export type GroverOp = "oracle" | "diffuser" | "measure";
@@ -20,6 +22,8 @@ interface GroverState {
   response: RunResponse | null;
   loading: boolean;
   error: string | null;
+  /** You vs Quantum: the chests the player opened, in order. */
+  opened: number[];
 
   /** Setup screen done: show the intro. */
   configure: (settings: GameSettings) => void;
@@ -27,6 +31,8 @@ interface GroverState {
   begin: (mode: Mode) => void;
   pickTarget: (target: number) => void;
   apply: (op: GroverOp) => void;
+  /** You vs Quantum: open one chest. Finding the treasure starts quantum's turn. */
+  open: (chest: number) => void;
   undo: () => void;
   reset: () => void;
   /** Send the current op list again (e.g. after starting the backend). */
@@ -37,7 +43,7 @@ interface GroverState {
 
 const run = createRunner("grover");
 const rng = createRng();
-const IDLE = { mode: null, target: null, ops: [], okOps: [], response: null, loading: false, error: null };
+const IDLE = { mode: null, target: null, ops: [], okOps: [], response: null, loading: false, error: null, opened: [] };
 
 export const useGrover = create<GroverState>()((set, get) => {
   /** Send the current op list; keeps the last good response while a new one loads. */
@@ -47,7 +53,11 @@ export const useGrover = create<GroverState>()((set, get) => {
     set({ loading: true, error: null });
     try {
       const response = await run({ n_qubits: settings.qubits, ops, target, noise: settings.noise });
-      if (response) set({ response, okOps: ops, loading: false }); // null = an older request, ignore it
+      if (!response) return; // an older request: ignore it
+      set({ response, okOps: ops, loading: false });
+      // Each answer arrives once, so a finished match is saved exactly once (not on every page visit).
+      const result = matchResult(get());
+      if (result) useResults.getState().save(result, settings.noise.profile);
     } catch (error) {
       // Undo the click that failed, so the screen matches the last real result.
       set({ ops: get().okOps, loading: false, error: error instanceof Error ? error.message : String(error) });
@@ -82,17 +92,26 @@ export const useGrover = create<GroverState>()((set, get) => {
 
     apply: (op) => {
       const { ops, target } = get();
-      if (target === null || !canApply(get(), op)) return;
+      if (target === null || userSolves(get()) || !canApply(get(), op)) return;
       setOps([...ops, op]);
     },
 
+    open: (chest) => {
+      const s = get();
+      // Needs the first response: quantum's turn uses the backend's optimal round count.
+      if (!userSolves(s) || s.target === null || !s.response || s.opened.includes(s.target) || s.opened.includes(chest)) return;
+      set({ opened: [...s.opened, chest] });
+      if (chest === s.target) setOps(quantumTurn(Number(s.response.meta.optimal_rounds)));
+    },
+
+    // The player can't edit quantum's circuit when they solve it themselves.
     undo: () => {
       const { ops } = get();
-      if (ops.length > 0) setOps(ops.slice(0, -1));
+      if (ops.length > 0 && !userSolves(get())) setOps(ops.slice(0, -1));
     },
 
     reset: () => {
-      if (get().ops.length > 0) setOps([]);
+      if (get().ops.length > 0 && !userSolves(get())) setOps([]);
     },
 
     retry: () => void sync(),
@@ -122,9 +141,19 @@ export function canApply(s: View, op: GroverOp): boolean {
   return s.ops.length < maxOps(s) - 1; // keep room for the final measure
 }
 
-/** Probabilities of the current state, straight from the backend. */
-// Optional chaining: P-4 is not merged yet, so don't crash if `final` comes back partly empty.
-export const probabilities = (s: View): number[] => s.response?.final?.ideal?.probabilities ?? [];
+/**
+ * Probabilities of the current state, from the backend. Mid-game they are in the last step;
+ * final.ideal is only filled after measure. With no ops yet the state is H on every qubit, which the
+ * backend returns no step for: every chest has 1/N (N from the backend's meta).
+ */
+export function probabilities(s: View): number[] {
+  const r = s.response;
+  if (!r) return [];
+  const p = r.steps.at(-1)?.probabilities ?? r.final.ideal?.probabilities;
+  if (p) return p;
+  const size = Number(r.meta.N);
+  return size > 0 ? Array(size).fill(1 / size) : [];
+}
 
 /** The target's probability now, or null if unknown. */
 export function targetChance(s: View): number | null {
@@ -143,4 +172,28 @@ export function roundChances(s: View): number[] {
 export function measuredChest(s: View): number | null {
   if (!isMeasured(s) || !s.response?.answer) return null;
   return parseInt(s.response.answer, 2);
+}
+
+// ---------- Matches ----------
+
+/**
+ * True when the player searches classically (You vs Quantum, You vs Bot vs Quantum): they open chests,
+ * then the quantum circuit runs by itself. In Bot vs Quantum the player drives the circuit.
+ */
+export const userSolves = (s: Pick<GroverState, "mode" | "settings">) =>
+  s.mode === "match" && s.settings !== null && s.settings.match !== "bot-quantum";
+
+/** Quantum's turn: the best circuit, (Oracle · Diffuser) × optimal rounds, then Measure. */
+export function quantumTurn(optimal: number): GroverOp[] {
+  return [...Array.from({ length: optimal }, (): GroverOp[] => ["oracle", "diffuser"]).flat(), "measure"];
+}
+
+/** True once the player has opened the treasure chest. */
+export const userFound = (s: Pick<GroverState, "opened" | "target">) => s.target !== null && s.opened.includes(s.target);
+
+/** The finished match, or null while it's still being played. The winner rule lives in match.ts. */
+export function matchResult(s: Pick<GroverState, "mode" | "settings" | "ops" | "response" | "target" | "opened">): MatchResult | null {
+  if (s.mode !== "match" || !s.settings || !s.response || measuredChest(s) === null) return null;
+  const user = userSolves(s) ? { steps: s.opened.length, correct: userFound(s) } : undefined;
+  return buildMatchResult({ game: "grover", match: s.settings.match, qubits: s.settings.qubits, response: s.response, user });
 }

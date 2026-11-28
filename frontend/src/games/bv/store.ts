@@ -5,7 +5,7 @@ import { create } from "zustand";
 import { createRunner, type RunResponse } from "../../shared/api/run";
 import { buildMatchResult, type MatchResult } from "../../shared/sim/match";
 import { createRng, randomInt } from "../../shared/sim/rng";
-import type { MatchResult as SavedResult } from "../../shared/store/profile";
+import { useResults } from "../../shared/store/results";
 import type { GameSettings } from "../../shared/types";
 
 export type BvOp = "h_all" | "oracle" | "measure";
@@ -62,7 +62,11 @@ export const useBv = create<BvState>()((set, get) => {
     set({ loading: true, error: null });
     try {
       const response = await run({ n_qubits: settings.qubits, ops, secret, noise: settings.noise });
-      if (response) set({ response, okOps: ops, loading: false }); // null = an older request, ignore it
+      if (!response) return; // an older request: ignore it
+      set({ response, okOps: ops, loading: false });
+      // Each answer arrives once, so a finished match is saved exactly once (not on every page visit).
+      const result = matchResult(get());
+      if (result) useResults.getState().save(result, settings.noise.profile);
     } catch (error) {
       set({ ops: get().okOps, loading: false, error: error instanceof Error ? error.message : String(error) });
     }
@@ -196,17 +200,4 @@ export function matchResult(s: Pick<BvState, "mode" | "settings" | "ops" | "resp
   if (s.mode !== "match" || !s.settings || !s.response || measuredCode(s) === null) return null;
   const user = userSolves(s) ? { steps: s.questions.length, correct: s.guess === s.secret } : undefined;
   return buildMatchResult({ game: "bv", match: s.settings.match, qubits: s.settings.qubits, response: s.response, user });
-}
-
-// shortcut: flat XP until the shared XP rules land (D-9), then use those instead.
-const XP = { win: 50, play: 10 };
-
-/** What the profile keeps: you win when your side wins (you, or the circuit you built in Bot vs Quantum). */
-export function toSaved(result: MatchResult, settings: GameSettings, solving: boolean): { saved: SavedResult; xp: number } {
-  const won = result.winner === (solving ? "user" : "quantum");
-  const steps = Object.fromEntries(result.results.map((r) => [r.competitor, r.steps]));
-  return {
-    saved: { game: "bv", match: settings.match, qubits: settings.qubits, noise: settings.noise.profile, steps, won, at: Date.now() },
-    xp: won ? XP.win : XP.play,
-  };
 }

@@ -15,6 +15,10 @@ export interface CoachState {
   measured: number | null;
   target: number | null;
   size: number;
+  /** You vs Quantum: how many chests the player opened, and whether they found the treasure. */
+  opening?: { opened: number; found: boolean };
+  /** Bot vs Quantum: chests the classical bot opened (from the backend), shown after measuring. */
+  bot?: number;
 }
 
 interface Hint {
@@ -30,14 +34,30 @@ export function hintFor(s: CoachState): Hint {
   if (s.mode === "learn" && !s.picked)
     return { kicker: "Learn mode", title: "Hide the treasure", body: `Pick any of the ${s.size} chests. You will watch Grover's search find it.`, next: "Click a chest on the board" };
 
+  if (s.opening) {
+    const { opened, found } = s.opening;
+    const yours = `You opened ${opened} chest${opened === 1 ? "" : "s"}`;
+    if (!found)
+      return { kicker: "Your turn · classical search", title: "Open chests to find the treasure", body: `${yours}. Opening chests one by one takes about ${s.size / 2} tries on average.`, next: "Click a chest on the board" };
+    if (s.measured === null)
+      return { kicker: "Quantum's turn", title: `${yours} to find it`, body: `Now Grover's search runs the best circuit: ${s.optimal ?? "…"} rounds, one oracle call each.` };
+    return {
+      kicker: "Match over",
+      title: s.measured === s.target ? `Quantum found it in ${s.rounds} oracle calls` : `Quantum opened chest ${s.measured}: empty`,
+      body: `${yours}. Each opened chest counts as one step, like one oracle call.`,
+    };
+  }
+
   if (s.measured !== null) {
     const found = s.measured === s.target;
+    const bot = s.bot === undefined ? "" : ` The classical bot opened ${s.bot} chest${s.bot === 1 ? "" : "s"}; you used ${s.rounds} oracle call${s.rounds === 1 ? "" : "s"}.`;
     return {
       kicker: "Measured",
       title: found ? `Found it: chest ${s.measured}` : `Chest ${s.measured} was empty`,
-      body: found
-        ? `${s.rounds} round${s.rounds === 1 ? "" : "s"} were enough. Measuring picks a chest with probability amplitude².`
-        : `The treasure was in chest ${s.target}. ${s.optimal === null ? "" : s.rounds < s.optimal ? "Too few rounds: the chance was still low." : s.rounds > s.optimal ? "Too many rounds: the chance fell again." : "Even at the best round there is a small chance to miss."}`,
+      body:
+        (found
+          ? `${s.rounds} round${s.rounds === 1 ? "" : "s"} were enough. Measuring picks a chest with probability amplitude².`
+          : `The treasure was in chest ${s.target}. ${s.optimal === null ? "" : s.rounds < s.optimal ? "Too few rounds: the chance was still low." : s.rounds > s.optimal ? "Too many rounds: the chance fell again." : "Even at the best round there is a small chance to miss."}`) + bot,
       next: <>Press <b>Undo</b> to go back before measuring, or <b>Reset</b> to start over</>,
     };
   }

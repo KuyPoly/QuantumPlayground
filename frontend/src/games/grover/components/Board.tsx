@@ -11,8 +11,12 @@ interface Props {
   target: number | null;
   measured: number | null;
   hidden: boolean;
-  /** Learn mode before the first op: click a chest to hide the treasure there. */
+  /** Learn mode: hide the treasure in the clicked chest · You vs Quantum: open the clicked chest. */
   onPick?: (chest: number) => void;
+  /** You vs Quantum: chests the player already opened (drawn empty). */
+  opened?: number[];
+  /** Hint under the board. */
+  note?: string;
 }
 
 /** Columns for the squarest grid: 2^ceil(n/2) (e.g. 7 qubits → 16 × 8). */
@@ -20,7 +24,7 @@ export const gridCols = (n: number) => 2 ** Math.ceil(n / 2);
 
 const NOTE = "absolute inset-x-0 bottom-1.5 m-0 text-center text-[13px] text-glass-t";
 
-export default function Board({ n, probabilities, target, measured, hidden, onPick }: Props) {
+export default function Board({ n, probabilities, target, measured, hidden, onPick, opened = [], note }: Props) {
   const size = 2 ** n;
 
   return (
@@ -34,11 +38,12 @@ export default function Board({ n, probabilities, target, measured, hidden, onPi
         {Array.from({ length: size }, (_, i) => {
           const p = probabilities[i] ?? 0;
           const rel = hidden ? 0 : Math.sqrt(p); // absolute √p scale: small chances stay visible, overshoot dims the target
-          const cls = ["chest", i === target && "target", i === measured && "measured", i === measured && i === target && "z-10 motion-safe:animate-pop"].filter(Boolean).join(" ");
-          const label = `Chest ${i} (${bin(i, n)})${hidden ? "" : `: ${pct(p)}`}${i === target ? ", treasure" : ""}`;
+          const isOpen = opened.includes(i);
+          const cls = ["chest", isOpen && i !== target && "opened", i === target && "target", i === measured && "measured", i === measured && i === target && "z-10 motion-safe:animate-pop"].filter(Boolean).join(" ");
+          const label = `Chest ${i} (${bin(i, n)})${hidden ? "" : `: ${pct(p)}`}${i === target ? ", treasure" : isOpen ? ", empty" : ""}`;
           const style = { "--rel": rel.toFixed(4), "--p": (hidden ? 0 : p).toFixed(4) } as CSSProperties;
           return onPick ? (
-            <button key={i} className={cls} style={style} aria-label={label} title={label} onClick={() => onPick(i)} />
+            <button key={i} className={cls} style={style} aria-label={label} title={label} onClick={() => onPick(i)} disabled={isOpen} />
           ) : (
             <span key={i} className={cls} style={style} aria-label={label} title={label}>
               {!hidden && p >= 0.01 && <i className={`absolute bottom-[3px] left-1/2 h-[calc(var(--p)*(100%-6px))] w-[max(2px,14%)] -translate-x-1/2 rounded-xs transition-[height] duration-500 ease-out ${i === target ? "bg-target" : "bg-white"}`} />}
@@ -46,10 +51,7 @@ export default function Board({ n, probabilities, target, measured, hidden, onPi
           );
         })}
       </div>
-      {hidden && measured === null && (
-        <p className={NOTE}>Probabilities hidden, like on real hardware. Count your rounds.</p>
-      )}
-      {onPick && <p className={NOTE}>Click a chest to hide the treasure there.</p>}
+      {note && <p className={NOTE}>{note}</p>}
     </div>
   );
 }

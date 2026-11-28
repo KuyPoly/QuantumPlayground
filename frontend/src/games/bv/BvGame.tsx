@@ -3,7 +3,6 @@
 
 import { useEffect, useState } from "react";
 import { toTokens } from "../../shared/sim/circuit";
-import { useProfile } from "../../shared/store/profile";
 import { sfx } from "../../shared/ui/audio";
 import CircuitView from "../../shared/ui/CircuitView";
 import { pct } from "../../shared/ui/format";
@@ -18,7 +17,7 @@ import CoachCard from "./components/CoachCard";
 import ProbChart from "./components/ProbChart";
 import QuestionPanel from "./components/QuestionPanel";
 import { explain } from "./explain";
-import { CORRECT_ORDER, canApply, isMeasured, measuredCode, probabilities, progress, queries, secretChance, toSaved, useBv, userSolves, matchResult, type BvOp } from "./store";
+import { CORRECT_ORDER, canApply, isMeasured, measuredCode, probabilities, progress, queries, secretChance, useBv, userSolves, matchResult, type BvOp } from "./store";
 
 const INTRO_STEPS: IntroStep[] = [
   { key: "1", name: "H all", gate: "Hadamard on every input qubit", does: "Spreads the state over every possible code at once.", learn: "One question can now check all codes together." },
