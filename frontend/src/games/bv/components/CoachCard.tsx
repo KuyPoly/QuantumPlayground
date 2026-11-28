@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { pct } from "../../../shared/ui/format";
 import Parrot from "../../../shared/ui/Parrot";
+import type { Verdict } from "../explain";
 
 export interface CoachState {
   mode: "learn" | "match";
@@ -14,6 +15,8 @@ export interface CoachState {
   chance: number | null;
   secret: string | null;
   measured: string | null;
+  /** Whether the current op order reads the secret, and why (explain.ts). */
+  verdict: Verdict;
 }
 
 interface Hint {
@@ -33,13 +36,15 @@ export function hintFor(s: CoachState): Hint {
       title: cracked ? `Cracked it: ${s.measured}` : `${s.measured} isn't the code`,
       body: cracked
         ? `${s.queries} oracle call${s.queries === 1 ? "" : "s"} for ${s.n} bits. Asking one bit at a time takes ${s.n} questions.`
-        : `The secret was ${s.secret}. The tiles show which bits came out wrong.`,
+        : `The secret was ${s.secret}. ${s.verdict.works ? "The circuit was right; on a noisy device a few bits can still flip." : s.verdict.reason}`,
       next: <>Press <b>Undo</b> to go back before measuring, or <b>Reset</b> to start over</>,
     };
   }
 
   if (s.progress === null)
-    return { kicker: "Off the usual order", title: "This order won't land on the secret", body: `Any order is allowed, but only H all, Oracle, H all reads the code in one go.${chance}`, next: <><b>Measure</b> to see what you get, or <b>Undo</b></> };
+    return s.verdict.works
+      ? { kicker: "Off the usual order", title: s.verdict.title, body: `${s.verdict.reason}${chance}`, next: <>Next: <b>Measure</b> to read it</> }
+      : { kicker: "Off the usual order", title: s.verdict.title, body: `${s.verdict.reason}${chance}`, next: <><b>Undo</b> to fix it, or <b>Measure</b> to see what you get</> };
 
   switch (s.progress) {
     case 0:

@@ -14,6 +14,7 @@ import Stepper from "../../shared/ui/Stepper";
 import CodeLock from "./components/CodeLock";
 import CoachCard from "./components/CoachCard";
 import ProbChart from "./components/ProbChart";
+import { explain } from "./explain";
 import { CORRECT_ORDER, canApply, isMeasured, measuredCode, probabilities, progress, queries, secretChance, useBv, type BvOp } from "./store";
 
 const INTRO_STEPS: IntroStep[] = [
@@ -158,7 +159,7 @@ export default function BvGame() {
         </div>
 
         <aside className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
-          <CoachCard mode={learn ? "learn" : "match"} n={n} progress={onPath} queries={asked} chance={chance} secret={s.secret} measured={measured} />
+          <CoachCard mode={learn ? "learn" : "match"} n={n} progress={onPath} queries={asked} chance={chance} secret={s.secret} measured={measured} verdict={explain(s.ops)} />
           <div className="card gap-1.5 p-4">
             <h3 className="m-0 text-base font-bold">The maths, live</h3>
             <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-1 [&_dd]:m-0 [&_dd]:border-l-3 [&_dd]:border-transparent [&_dd]:px-2 [&_dd]:py-px [&_dd]:font-math [&_dd]:text-[15px] [&_dt]:text-[12px] [&_dt]:text-ink-soft">
