@@ -21,7 +21,7 @@ class GameName(str, Enum):
 
 class NoiseProfile(str, Enum):
     IDEAL = "ideal"
-    LOW = "low"
+    LOW = "low-noise"
     NOISY = "noisy"
     CUSTOM = "custom"
 
