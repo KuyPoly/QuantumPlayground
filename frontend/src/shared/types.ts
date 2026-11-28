@@ -9,11 +9,21 @@ export type NoiseProfile = "ideal" | "low-noise" | "noisy" | "custom";
 export type NoiseChannel = "bit-flip" | "phase-flip" | "depolarizing" | "readout";
 export type NoiseLevel = "low" | "high";
 
-/** Same shape the backend's resolve_noise(profile, channels, level) takes. */
+/** One custom channel with its own level, e.g. { type: "bit-flip", level: "high" }. */
+export interface NoiseChannelSetting {
+  type: NoiseChannel;
+  level: NoiseLevel;
+}
+
+/** Same shape as the backend's NoiseSettings (schemas.py). */
 export interface NoiseSettings {
   profile: NoiseProfile;
-  channels: NoiseChannel[]; // only used when profile is "custom"
-  level: NoiseLevel; // only used when profile is "custom"
+  channels: NoiseChannelSetting[]; // only used when profile is "custom"
+}
+
+/** Custom noise needs at least one channel (the backend rejects it otherwise). */
+export function isNoiseValid(noise: NoiseSettings): boolean {
+  return noise.profile !== "custom" || noise.channels.length > 0;
 }
 
 export interface GameSettings {
@@ -52,5 +62,5 @@ export const MATCH_TYPES: { value: MatchType; label: string; description: string
 export const DEFAULT_SETTINGS: GameSettings = {
   match: "bot-quantum",
   qubits: QUBITS.default,
-  noise: { profile: "ideal", channels: [], level: "low" },
+  noise: { profile: "ideal", channels: [] },
 };

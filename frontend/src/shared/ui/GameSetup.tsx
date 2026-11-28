@@ -1,7 +1,7 @@
 // Settings panel shown before each game: match type, qubits and noise in one consistent place.
 
 import { useState } from "react";
-import { DEFAULT_SETTINGS, type GameSettings } from "../types";
+import { DEFAULT_SETTINGS, isNoiseValid, type GameSettings } from "../types";
 import MatchSelect from "./MatchSelect";
 import NoiseSelect from "./NoiseSelect";
 import QubitPicker from "./QubitPicker";
@@ -22,7 +22,7 @@ export default function GameSetup({ title, intro, onStart }: Props) {
       <MatchSelect value={settings.match} onChange={(match) => setSettings({ ...settings, match })} />
       <QubitPicker value={settings.qubits} onChange={(qubits) => setSettings({ ...settings, qubits })} />
       <NoiseSelect value={settings.noise} onChange={(noise) => setSettings({ ...settings, noise })} />
-      <button className="btn btn--primary" onClick={() => onStart(settings)}>
+      <button className="btn btn--primary" disabled={!isNoiseValid(settings.noise)} onClick={() => onStart(settings)}>
         Start
       </button>
     </section>
