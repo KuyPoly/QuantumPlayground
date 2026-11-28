@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { CompetitorResult, MatchResult } from "../sim/match";
-import { headline } from "./ResultModal";
+import { headline, channelLine } from "./ResultModal";
 
 // Build a MatchResult quickly for each test
 function make(results: CompetitorResult[], winner: MatchResult["winner"]): MatchResult {
-  return { game: "grover", match: "user-bot-quantum", qubits: 7, results, winner, successRate: { ideal: 0.99, noisy: null } };
+  return { game: "grover", match: "user-bot-quantum", qubits: 7, results, winner, successRate: { ideal: 0.99, noisy: null }, noise: { profile: "ideal", channels: [], parameters: {} } };
 }
 
 describe("headline", () => {
@@ -33,5 +33,23 @@ describe("headline", () => {
   it("user win", () => {
     const h = headline(make([{ competitor: "user", steps: 5, correct: true }, { competitor: "quantum", steps: 8, correct: true }], "user"));
     expect(h.title).toBe("You win! 🎉");
+  });
+
+});
+
+describe("channelLine", () => {
+  it("gate channels show 1- and 2-qubit rates", () => {
+    const line = channelLine("bit-flip", "high", { p1: 0.01, p2: 0.05, readout: 0.05 });
+    expect(line.name).toBe("Bit flip (X), high");
+    expect(line.what).toContain("swap");
+    expect(line.where).toBe("1.0% per 1-qubit gate, 5.0% per 2-qubit gate");
+  });
+
+  it("readout shows the measurement rate only", () => {
+    expect(channelLine("readout", "low", { p1: 0.001, p2: 0.01, readout: 0.01 }).where).toBe("1.0% per measurement");
+  });
+
+  it("no rates → no rate line", () => {
+    expect(channelLine("depolarizing", "low").where).toBe("");
   });
 });

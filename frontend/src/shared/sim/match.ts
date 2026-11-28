@@ -21,6 +21,7 @@ export interface MatchResult {
   results: CompetitorResult[];
   winner: Competitor | null; // null = nobody was correct
   successRate: { ideal: number; noisy: number | null }; // quantum's correct shots ÷ shots
+  noise: RunResponse["noise"]; // for noise that the backend used: profile, channels, rates
 }
 
 // ---------- 1. Who plays ----------
@@ -95,5 +96,5 @@ export function buildMatchResult({ game, match, qubits, response, user }: BuildI
     }
   }
 
-  return { game, match, qubits, results, winner: decideWinner(results), successRate: response.success_rate };
+  return { game, match, qubits, results, winner: decideWinner(results), successRate: response.success_rate, noise: response.noise };
 }

@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import type { Competitor, MatchResult } from "../sim/match";
 import { pct } from "./format";
 import Parrot from "./Parrot";
+import { NOISE_CHANNELS, NOISE_PROFILES } from "../types";
 
 const NAMES: Record<Competitor, string> = { user: "You", bot: "Classical bot", quantum: "Quantum" };
 const ICONS: Record<Competitor, string> = { user: "🧑", bot: "🤖", quantum: "⚛️" };
@@ -28,6 +29,36 @@ export function headline(result: MatchResult): { title: string; reason: string }
   const best = results.find((r) => r.competitor === winner)!.steps;
   const tied = results.filter((r) => r.correct && r.steps === best).length > 1;
   return { title, reason: tied ? "A tie on steps, and quantum wins ties." : "Fewest steps with the correct answer." };
+}
+
+type Rates = { p1: number; p2: number; readout: number };
+
+/** One noise channel as text: its name + level, what it does, and the rates it used. Pure, so it's testable. */
+export function channelLine(type: string, level: string, rates?: Rates): { name: string; what: string; where: string } {
+  const info = NOISE_CHANNELS.find((c) => c.value === type);
+  const name = `${info?.label ?? type}, ${level}`;
+  const what = info?.description ?? "";
+  let where = "";
+  if (rates) {
+    where =
+      type === "readout"
+        ? `${pct(rates.readout)} per measurement`
+        : `${pct(rates.p1)} per 1-qubit gate, ${pct(rates.p2)} per 2-qubit gate`;
+  }
+  return { name, what, where };
+}
+
+/** One horizontal bar: label, filled to `value` (0 to 1), and the percentage. */
+function Bar({ label, value, color }: { label: string; value: number; color: string }) {
+  return (
+    <div className="grid grid-cols-[56px_minmax(0,1fr)_64px] items-center gap-3">
+      <span className="text-sm text-ink-soft">{label}</span>
+      <span className="h-3 overflow-hidden rounded-full bg-chip">
+        <span className={`block h-full rounded-full ${color}`} style={{ width: `${value * 100}%` }} />
+      </span>
+      <b className="text-right font-mono tabular-nums">{pct(value)}</b>
+    </div>
+  );
 }
 
 interface Props {
@@ -88,19 +119,33 @@ export default function ResultModal({ result, onPlayAgain, onBack }: Props) {
           })}
         </div>
 
-        {/* 3. Quantum's success rate: ideal always, noisy only when noise was on */}
-        <div className="rounded-xl border-2 border-opt-line bg-opt p-3">
-          <p className="m-0 font-display font-bold">Quantum success rate (correct shots ÷ shots)</p>
-          <div className="mt-1 flex gap-6 font-mono">
-            <span>
-              Ideal <b className="text-lg">{pct(ideal)}</b>
-            </span>
-            {noisy !== null && (
-              <span>
-                Noisy <b className="text-lg">{pct(noisy)}</b>
-              </span>
-            )}
-          </div>
+        {/* 3. Ideal vs noisy, same circuit: bars, then what each noise channel did */}
+        <div className="flex flex-col gap-2 rounded-xl border-2 border-opt-line bg-opt p-3">
+          <p className="m-0 font-display font-bold">
+            Quantum success rate <span className="font-sans text-sm font-normal text-ink-soft">correct shots ÷ shots</span>
+          </p>
+          <Bar label="Ideal" value={ideal} color="bg-pos" />
+          {noisy !== null && <Bar label="Noisy" value={noisy} color="bg-neg" />}
+
+          {noisy !== null && (
+            <div className="mt-1 border-t border-rule pt-2">
+              <p className="m-0 text-sm font-semibold">
+                Noise: {NOISE_PROFILES.find((p) => p.value === result.noise.profile)?.label ?? result.noise.profile}
+                <span className="font-normal text-ink-soft"> · cost {pct(Math.max(0, ideal - noisy))} of the success rate</span>
+              </p>
+              <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
+                {result.noise.channels.map((ch) => {
+                  const line = channelLine(ch.type, ch.level, result.noise.parameters[ch.type] as Rates | undefined);
+                  return (
+                    <li key={ch.type} className="text-sm">
+                      <b>{line.name}</b> <span className="text-ink-soft">{line.what}</span>
+                      {line.where && <span className="block font-mono text-xs text-ink-soft">{line.where}</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
         </div>
 
         {/* 4. Buttons */}

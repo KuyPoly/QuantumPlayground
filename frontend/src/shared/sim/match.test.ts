@@ -47,6 +47,7 @@ describe("buildMatchResult", () => {
     success_rate: { ideal: 0.95, noisy: 0.4 },
     classical: { answer: "0101010", steps: 64 },
     circuit: { gate_counts: {} },
+    noise: { profile: "noisy", channels: [{ type: "depolarizing", level: "high" }], parameters: {} },
   } as unknown as RunResponse;
 
   it("bot vs quantum: noise makes quantum wrong, so the bot wins", () => {
@@ -55,7 +56,7 @@ describe("buildMatchResult", () => {
     expect(result.winner).toBe("bot");
   });
 
-  it("you vs bot vs quantum: includes the user's own result", () => {
+it("you vs bot vs quantum: includes the user's own result", () => {
     const result = buildMatchResult({
       game: "grover",
       match: "user-bot-quantum",
@@ -65,5 +66,10 @@ describe("buildMatchResult", () => {
     });
     expect(result.results.map((x) => x.competitor)).toEqual(["user", "bot", "quantum"]);
     expect(result.winner).toBe("user"); // 30 < 64, and quantum was wrong
+  });
+
+  it("keeps the noise info for the result screen", () => {
+    const result = buildMatchResult({ game: "grover", match: "bot-quantum", qubits: 7, response });
+    expect(result.noise.profile).toBe("noisy");
   });
 });
