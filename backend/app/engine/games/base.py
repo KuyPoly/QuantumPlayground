@@ -7,13 +7,18 @@ from qiskit import QuantumCircuit
 @runtime_checkable
 class GameModule(Protocol):
     """
-    Shared interface for all Quantum Playground game modules.
+    Shared interface for Quantum Playground game modules.
 
-    Each game (Grover, Bernstein-Vazirani, and QFT) must
-    implement these four methods.
+    Each game module (Grover, Bernstein-Vazirani, and QFT)
+    must provide four module-level functions:
 
-    The game module defines circuit construction.
-    The shared executor handles simulation and measurement.
+        prepare(n, hidden)
+        apply(op, n, hidden)
+        is_correct(bitstring, hidden)
+        meta(n, hidden)
+
+    The imported game module itself is passed to QiskitSimulator.
+    No game class instance is required.
     """
 
     def prepare(
@@ -35,7 +40,7 @@ class GameModule(Protocol):
 
     def apply(
         self,
-        op: Any,
+        op: str,
         n: int,
         hidden: Any,
     ) -> QuantumCircuit:
@@ -48,10 +53,10 @@ class GameModule(Protocol):
             hidden: Game-specific hidden value or input.
 
         Returns:
-            QuantumCircuit fragment compatible with n qubits.
+            QuantumCircuit fragment compatible with the initial circuit.
 
         Note:
-            This method must not execute the circuit or measure it.
+            This function must not execute or measure the circuit.
         """
         ...
 
