@@ -3,12 +3,20 @@
 
 import { create } from "zustand";
 import { createRunner, type RunResponse } from "../../shared/api/run";
+import { buildMatchResult, type MatchResult } from "../../shared/sim/match";
 import { createRng, randomInt } from "../../shared/sim/rng";
+import type { MatchResult as SavedResult } from "../../shared/store/profile";
 import type { GameSettings } from "../../shared/types";
 
 export type BvOp = "h_all" | "oracle" | "measure";
 /** learn: the player sees and can change the secret · match: the secret is hidden until the end. */
 export type Mode = "learn" | "match";
+
+/** One yes/no question in You vs Quantum: the bits the player picked and the oracle's answer s·x mod 2. */
+export interface Question {
+  query: string;
+  answer: 0 | 1;
+}
 
 interface BvState {
   settings: GameSettings | null;
@@ -21,6 +29,9 @@ interface BvState {
   response: RunResponse | null;
   loading: boolean;
   error: string | null;
+  /** You vs Quantum: the player's questions and final guess. */
+  questions: Question[];
+  guess: string | null;
 
   configure: (settings: GameSettings) => void;
   /** Intro button chosen: start with a random secret. */
@@ -28,6 +39,10 @@ interface BvState {
   /** Learn mode only, before the first move. */
   setSecret: (secret: string) => void;
   apply: (op: BvOp) => void;
+  /** You vs Quantum: ask about the bits set to 1 in `query`. */
+  ask: (query: string) => void;
+  /** You vs Quantum: lock in a guess, then quantum takes its turn. */
+  submitGuess: (code: string) => void;
   undo: () => void;
   reset: () => void;
   retry: () => void;
@@ -36,7 +51,7 @@ interface BvState {
 
 const run = createRunner("bv");
 const rng = createRng();
-const IDLE = { mode: null, secret: null, ops: [], okOps: [], response: null, loading: false, error: null };
+const IDLE = { mode: null, secret: null, ops: [], okOps: [], response: null, loading: false, error: null, questions: [], guess: null };
 
 export const randomSecret = (n: number) => randomInt(rng, 2 ** n).toString(2).padStart(n, "0");
 
@@ -80,7 +95,20 @@ export const useBv = create<BvState>()((set, get) => {
     },
 
     apply: (op) => {
-      if (canApply(get(), op)) setOps([...get().ops, op]);
+      if (!userSolves(get()) && canApply(get(), op)) setOps([...get().ops, op]);
+    },
+
+    ask: (query) => {
+      const { secret, guess, questions } = get();
+      if (!userSolves(get()) || secret === null || guess !== null || !isCode(query, secret.length)) return;
+      set({ questions: [...questions, { query, answer: parity(secret, query) }] });
+    },
+
+    submitGuess: (code) => {
+      const { secret, guess } = get();
+      if (!userSolves(get()) || secret === null || guess !== null || !isCode(code, secret.length)) return;
+      set({ guess: code });
+      setOps(CORRECT_ORDER); // quantum's turn: the textbook circuit, run on the backend
     },
 
     undo: () => {
@@ -144,4 +172,41 @@ export function secretChance(s: View): number | null {
 /** The measured code, or null before measuring. */
 export function measuredCode(s: View): string | null {
   return isMeasured(s) && s.response?.answer ? s.response.answer : null;
+}
+
+// ---------- Matches ----------
+
+const isCode = (code: string, n: number) => code.length === n && /^[01]+$/.test(code);
+
+/** The classical BV oracle: s·x mod 2, i.e. 1 when the secret has an odd number of 1s among the picked bits. */
+export function parity(secret: string, query: string): 0 | 1 {
+  let ones = 0;
+  for (let i = 0; i < secret.length; i++) if (secret[i] === "1" && query[i] === "1") ones++;
+  return (ones % 2) as 0 | 1;
+}
+
+/**
+ * True when the player solves it classically (You vs Quantum, You vs Bot vs Quantum): they ask questions
+ * and guess, then the quantum circuit runs by itself. In Bot vs Quantum the player drives the circuit.
+ */
+export const userSolves = (s: Pick<BvState, "mode" | "settings">) => s.mode === "match" && s.settings !== null && s.settings.match !== "bot-quantum";
+
+/** The finished match, or null while it's still being played. The winner rule lives in match.ts. */
+export function matchResult(s: Pick<BvState, "mode" | "settings" | "ops" | "response" | "secret" | "questions" | "guess">): MatchResult | null {
+  if (s.mode !== "match" || !s.settings || !s.response || measuredCode(s) === null) return null;
+  const user = userSolves(s) ? { steps: s.questions.length, correct: s.guess === s.secret } : undefined;
+  return buildMatchResult({ game: "bv", match: s.settings.match, qubits: s.settings.qubits, response: s.response, user });
+}
+
+// shortcut: flat XP until the shared XP rules land (D-11), then use those instead.
+const XP = { win: 50, play: 10 };
+
+/** What the profile keeps: you win when your side wins (you, or the circuit you built in Bot vs Quantum). */
+export function toSaved(result: MatchResult, settings: GameSettings, solving: boolean): { saved: SavedResult; xp: number } {
+  const won = result.winner === (solving ? "user" : "quantum");
+  const steps = Object.fromEntries(result.results.map((r) => [r.competitor, r.steps]));
+  return {
+    saved: { game: "bv", match: settings.match, qubits: settings.qubits, noise: settings.noise.profile, steps, won, at: Date.now() },
+    xp: won ? XP.win : XP.play,
+  };
 }
