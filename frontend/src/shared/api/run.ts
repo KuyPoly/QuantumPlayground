@@ -16,7 +16,7 @@ interface BaseRequest {
 
 export type GroverRequest = BaseRequest & { target: number };
 export type BvRequest = BaseRequest & { secret: string };
-export type QftRequest = BaseRequest & { tune: number[] };
+export type QftRequest = BaseRequest & { tune: number[] | { notes: number[] } | { samples: number[] }; classical_algorithm?: "dft" | "fft" };
 
 /** Which request each game sends. */
 export interface RequestFor {
