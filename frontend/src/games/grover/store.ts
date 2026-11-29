@@ -31,7 +31,7 @@ interface GroverState {
   begin: (mode: Mode) => void;
   pickTarget: (target: number) => void;
   apply: (op: GroverOp) => void;
-  /** You vs Quantum: open one chest. Finding the treasure starts quantum's turn. */
+  /** You vs Quantum: open one chest. Finding the treasure (you, or the bot in a 3-way match) starts quantum's turn. */
   open: (chest: number) => void;
   undo: () => void;
   reset: () => void;
@@ -99,9 +99,10 @@ export const useGrover = create<GroverState>()((set, get) => {
     open: (chest) => {
       const s = get();
       // Needs the first response: quantum's turn uses the backend's optimal round count.
-      if (!userSolves(s) || s.target === null || !s.response || s.opened.includes(s.target) || s.opened.includes(chest)) return;
+      if (!userSolves(s) || s.target === null || !s.response || searchOver(s) || s.opened.includes(chest) || botChests(s).includes(chest)) return;
       set({ opened: [...s.opened, chest] });
-      if (chest === s.target) setOps(quantumTurn(Number(s.response.meta.optimal_rounds)));
+      // You vs Bot vs Quantum: the bot's reply turn is derived from `opened` (botChests), so it needs no state.
+      if (searchOver(get())) setOps(quantumTurn(Number(s.response.meta.optimal_rounds)));
     },
 
     // The player can't edit quantum's circuit when they solve it themselves.
@@ -190,6 +191,22 @@ export function quantumTurn(optimal: number): GroverOp[] {
 
 /** True once the player has opened the treasure chest. */
 export const userFound = (s: Pick<GroverState, "opened" | "target">) => s.target !== null && s.opened.includes(s.target);
+
+/**
+ * You vs Bot vs Quantum: the bot takes a turn after each chest the player opens and finds empty.
+ * It opens chests 0, 1, 2… in order (the backend's linear search, so its steps match `classical.steps`)
+ * and stops once it opens the treasure.
+ */
+export function botChests(s: Pick<GroverState, "mode" | "settings" | "opened" | "target">): number[] {
+  if (!userSolves(s) || s.settings?.match !== "user-bot-quantum" || s.target === null) return [];
+  const turns = s.opened.filter((chest) => chest !== s.target).length;
+  return Array.from({ length: Math.min(turns, s.target + 1) }, (_, i) => i);
+}
+
+export const botFound = (s: Pick<GroverState, "mode" | "settings" | "opened" | "target">) => s.target !== null && botChests(s).includes(s.target);
+
+/** The classical search ends when the player or the bot opens the treasure. */
+export const searchOver = (s: Pick<GroverState, "mode" | "settings" | "opened" | "target">) => userFound(s) || botFound(s);
 
 /** The finished match, or null while it's still being played. The winner rule lives in match.ts. */
 export function matchResult(s: Pick<GroverState, "mode" | "settings" | "ops" | "response" | "target" | "opened">): MatchResult | null {

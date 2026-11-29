@@ -17,6 +17,8 @@ import Board from "./components/Board";
 import CoachCard from "./components/CoachCard";
 import RoundsPopup from "./components/RoundsPopup";
 import {
+  botChests,
+  botFound,
   canApply,
   isMeasured,
   matchResult,
@@ -25,6 +27,7 @@ import {
   probabilities,
   roundChances,
   roundsDone,
+  searchOver,
   targetChance,
   useGrover,
   userFound,
@@ -99,7 +102,9 @@ export default function GroverGame() {
   const learn = s.mode === "learn";
   const picked = s.target !== null;
   const solving = userSolves(s); // You vs Quantum: the player opens chests, then quantum plays
-  const found = userFound(s);
+  const found = searchOver(s); // you or the bot opened the treasure
+  const bot = botChests(s); // You vs Bot vs Quantum: the bot opens one chest after each of yours
+  const threeWay = solving && s.settings.match === "user-bot-quantum";
   const showTarget = learn || measured !== null || found; // match: hidden until found or measured
   const chance = learn ? targetChance(s) : null;
   const success = isMeasured(s) ? s.response?.success_rate : undefined;
@@ -117,7 +122,7 @@ export default function GroverGame() {
   return (
     <div className="theme-grover game-screen flex min-h-dvh flex-col lg:h-dvh lg:overflow-hidden">
       <Menu game="grover" title="Treasure Hunt" subtitle={`Grover's search · ${size} chests · ${n} qubits`} onBack={s.leave} onHelp={() => setHelpOpen(true)}>
-        <Stepper steps={solving ? ["Open chests", "Quantum's turn", "Measure"] : ["Oracle", "Diffuser", "Measure"]} current={step} />
+        <Stepper steps={solving ? [threeWay ? "Take turns" : "Open chests", "Quantum's turn", "Measure"] : ["Oracle", "Diffuser", "Measure"]} current={step} />
       </Menu>
 
       <section className="grid flex-1 gap-3 px-3 pt-3 pb-3 sm:px-4 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -131,7 +136,7 @@ export default function GroverGame() {
               <div className="min-w-0">
                 <b className="block font-display text-[15px] font-semibold">{learn ? "Learn mode" : "Match"}</b>
                 <span className="block truncate text-[13px] text-glass-t">
-                  {learn ? (picked ? `Treasure in chest ${s.target}` : "Pick a chest for the treasure") : measured !== null || found ? `Treasure in chest ${s.target}` : solving ? `Treasure hidden · ${s.opened.length} chest${s.opened.length === 1 ? "" : "s"} opened` : "Treasure hidden"}
+                  {learn ? (picked ? `Treasure in chest ${s.target}` : "Pick a chest for the treasure") : measured !== null || found ? `Treasure in chest ${s.target}` : solving ? `Treasure hidden · ${s.opened.length} chest${s.opened.length === 1 ? "" : "s"} opened${threeWay ? ` · bot ${bot.length}` : ""}` : "Treasure hidden"}
                 </span>
               </div>
               <span className="flex-1" />
@@ -159,9 +164,10 @@ export default function GroverGame() {
               hidden={!learn && measured === null}
               onPick={learn && s.ops.length === 0 ? s.pickTarget : solving && !found && s.response ? s.open : undefined}
               opened={solving ? s.opened : undefined}
+              botOpened={bot}
               note={
                 learn && s.ops.length === 0 ? "Click a chest to hide the treasure there."
-                : solving && !found ? "Click chests to open them, one at a time."
+                : solving && !found ? (threeWay ? "Take turns: open a chest, then the bot opens the next one in order." : "Click chests to open them, one at a time.")
                 : !learn && measured === null && !solving ? "Probabilities hidden, like on real hardware. Count your rounds."
                 : undefined
               }
@@ -170,6 +176,7 @@ export default function GroverGame() {
               <span><i className="mr-1.5 inline-block size-2.5 rounded-[3px] bg-[rgb(var(--glow))] align-[-1px]" />brighter chest: higher chance</span>
               <span><i className="mr-1.5 inline-block size-2.5 rounded-[3px] align-[-1px] ring-2 ring-target ring-inset" />treasure</span>
               <span><i className="mr-1.5 inline-block size-3 rounded-full border-2 border-red align-[-2px]" />measured chest</span>
+              {threeWay && <span><i className="mr-1.5 inline-block size-2.5 rounded-[3px] align-[-1px] ring-2 ring-sky ring-inset" />opened by the bot</span>}
             </div>
           </div>
 
@@ -201,7 +208,7 @@ export default function GroverGame() {
         </div>
 
         <aside className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
-          <CoachCard mode={learn ? "learn" : "match"} picked={picked} lastOp={lastOp} rounds={rounds} optimal={optimal} chance={chance} measured={measured} target={s.target} size={size} opening={solving ? { opened: s.opened.length, found } : undefined} bot={!learn && !solving ? s.response?.classical?.steps : undefined} />
+          <CoachCard mode={learn ? "learn" : "match"} picked={picked} lastOp={lastOp} rounds={rounds} optimal={optimal} chance={chance} measured={measured} target={s.target} size={size} opening={solving ? { opened: s.opened.length, found: userFound(s), bot: threeWay ? { opened: bot.length, found: botFound(s) } : undefined } : undefined} bot={!learn && !solving ? s.response?.classical?.steps : undefined} />
           <div className="card gap-1.5 p-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="m-0 text-base font-bold">The maths, live</h3>

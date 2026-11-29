@@ -15,6 +15,8 @@ interface Props {
   onPick?: (chest: number) => void;
   /** You vs Quantum: chests the player already opened (drawn empty). */
   opened?: number[];
+  /** You vs Bot vs Quantum: chests the classical bot opened (drawn empty, with a blue ring). */
+  botOpened?: number[];
   /** Hint under the board. */
   note?: string;
 }
@@ -24,7 +26,7 @@ export const gridCols = (n: number) => 2 ** Math.ceil(n / 2);
 
 const NOTE = "absolute inset-x-0 bottom-1.5 m-0 text-center text-[13px] text-glass-t";
 
-export default function Board({ n, probabilities, target, measured, hidden, onPick, opened = [], note }: Props) {
+export default function Board({ n, probabilities, target, measured, hidden, onPick, opened = [], botOpened = [], note }: Props) {
   const size = 2 ** n;
 
   return (
@@ -38,9 +40,10 @@ export default function Board({ n, probabilities, target, measured, hidden, onPi
         {Array.from({ length: size }, (_, i) => {
           const p = probabilities[i] ?? 0;
           const rel = hidden ? 0 : Math.sqrt(p); // absolute √p scale: small chances stay visible, overshoot dims the target
-          const isOpen = opened.includes(i);
-          const cls = ["chest", isOpen && i !== target && "opened", i === target && "target", i === measured && "measured", i === measured && i === target && "z-10 motion-safe:animate-pop"].filter(Boolean).join(" ");
-          const label = `Chest ${i} (${bin(i, n)})${hidden ? "" : `: ${pct(p)}`}${i === target ? ", treasure" : isOpen ? ", empty" : ""}`;
+          const byBot = botOpened.includes(i);
+          const isOpen = byBot || opened.includes(i);
+          const cls = ["chest", isOpen && i !== target && "opened", byBot && "bot", i === target && "target", i === measured && "measured", i === measured && i === target && "z-10 motion-safe:animate-pop"].filter(Boolean).join(" ");
+          const label = `Chest ${i} (${bin(i, n)})${hidden ? "" : `: ${pct(p)}`}${i === target ? ", treasure" : isOpen ? ", empty" : ""}${byBot ? " (opened by the bot)" : ""}`;
           const style = { "--rel": rel.toFixed(4), "--p": (hidden ? 0 : p).toFixed(4) } as CSSProperties;
           return onPick ? (
             <button key={i} className={cls} style={style} aria-label={label} title={label} onClick={() => onPick(i)} disabled={isOpen} />

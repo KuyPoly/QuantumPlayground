@@ -4,7 +4,7 @@ import { DEFAULT_SETTINGS } from "../../shared/types";
 import { gridCols } from "./components/Board";
 import { useResults } from "../../shared/store/results";
 import { hintFor } from "./components/CoachCard";
-import { canApply, matchResult, measuredChest, quantumTurn, roundChances, targetChance, useGrover } from "./store";
+import { botChests, canApply, matchResult, measuredChest, quantumTurn, roundChances, targetChance, useGrover } from "./store";
 
 // The backend isn't called: run() is a mock that answers with a response shaped like the real one.
 const run = vi.hoisted(() => vi.fn());
@@ -149,7 +149,7 @@ describe("Grover store", () => {
 });
 
 describe("Grover matches", () => {
-  const startMatch = async (match: "user-quantum" | "bot-quantum") => {
+  const startMatch = async (match: "user-quantum" | "bot-quantum" | "user-bot-quantum") => {
     useGrover.getState().configure({ ...DEFAULT_SETTINGS, match });
     useGrover.getState().begin("match");
     await flush(); // the first response brings meta.optimal_rounds
@@ -198,6 +198,54 @@ describe("Grover matches", () => {
       { competitor: "bot", steps: target + 1, correct: true },
       { competitor: "quantum", steps: 8, correct: true },
     ]);
+  });
+
+  // The target is random, so these tests fix it; quantum's run then sends the fixed target to the backend.
+  const startThreeWay = async (target: number) => {
+    await startMatch("user-bot-quantum");
+    useGrover.setState({ target });
+  };
+
+  it("You vs Bot vs Quantum: the bot opens the next chest after each miss; you find it first", async () => {
+    await startThreeWay(50);
+    const g = useGrover.getState();
+    g.open(3);
+    expect(botChests(useGrover.getState())).toEqual([0]);
+    g.open(0); // the bot already opened it
+    expect(useGrover.getState().opened).toEqual([3]);
+    g.open(50);
+    expect(botChests(useGrover.getState())).toEqual([0]); // no bot turn after the treasure
+    expect(useGrover.getState().ops).toEqual(quantumTurn(8));
+
+    await flush();
+    const result = matchResult(useGrover.getState())!;
+    expect(result.results).toEqual([
+      { competitor: "user", steps: 2, correct: true },
+      { competitor: "bot", steps: 51, correct: true }, // the backend's linear search
+      { competitor: "quantum", steps: 8, correct: true },
+    ]);
+    expect(result.winner).toBe("user");
+  });
+
+  it("You vs Bot vs Quantum: the bot finds it first and the search ends", async () => {
+    await startThreeWay(1);
+    const g = useGrover.getState();
+    g.open(5);
+    expect(useGrover.getState().ops).toEqual([]);
+    g.open(6); // the bot replies with chest 1: the treasure
+    expect(botChests(useGrover.getState())).toEqual([0, 1]);
+    expect(useGrover.getState().ops).toEqual(quantumTurn(8));
+    g.open(7); // the search is over
+    expect(useGrover.getState().opened).toEqual([5, 6]);
+
+    await flush();
+    const result = matchResult(useGrover.getState())!;
+    expect(result.results).toEqual([
+      { competitor: "user", steps: 2, correct: false },
+      { competitor: "bot", steps: 2, correct: true },
+      { competitor: "quantum", steps: 8, correct: true },
+    ]);
+    expect(result.winner).toBe("bot");
   });
 
   it("quantum's turn is optimal rounds of Oracle · Diffuser, then Measure", () => {

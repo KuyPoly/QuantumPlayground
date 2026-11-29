@@ -46,13 +46,8 @@ export default function BvGame() {
   const result = matchResult(s);
   const done = result !== null;
 
-  // Save each finished match once. `done` only flips back on Play again / Back.
-  useEffect(() => {
-    setResultOpen(false);
-    if (!done || !s.settings) return;
-    const { saved, xp } = toSaved(result, s.settings, userSolves(s));
-    useProfile.getState().addResult(saved, xp);
-  }, [done]); // only on the finish, not on every re-render
+  // Close the results pop-up when a match starts or ends (the store saves the result).
+  useEffect(() => setResultOpen(false), [done]);
 
   useEffect(() => {
     if (measured !== null) (measured === s.secret ? sfx.good : sfx.bad)();
