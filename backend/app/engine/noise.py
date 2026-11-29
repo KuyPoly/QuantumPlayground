@@ -27,39 +27,34 @@ def build_noise_model(channels: list[dict]) -> NoiseModel | None:
 
     model = NoiseModel()
     for ch in channels:
-        rates = LEVELS[ch["level"]]  # this channel's own rates
-        kind = ch["type"]
-
-        if kind == "depolarizing":
-            # 1-qubit gates
-            err1 = depolarizing_error(rates["p1"], 1)
-            model.add_all_qubit_quantum_error(err1, ["u"])
-
-            # 2-qubit gates
-            err2 = depolarizing_error(rates["p2"], 2)
-            model.add_all_qubit_quantum_error(err2, ["cx"])
-
-        if kind == "bit-flip":
-            p1, p2 = rates["p1"], rates["p2"]
-            flip1 = pauli_error([("X", p1), ("I", 1 - p1)])
-            model.add_all_qubit_quantum_error(flip1, ["u"])
-            flip2 = pauli_error([("X", p2), ("I", 1 - p2)])
-            model.add_all_qubit_quantum_error(flip2.tensor(flip2), ["cx"])
-
-        if kind == "phase-flip":
-            p1, p2 = rates["p1"], rates["p2"]
-            flip1 = pauli_error([("Z", p1), ("I", 1 - p1)])
-            model.add_all_qubit_quantum_error(flip1, ["u"])
-            flip2 = pauli_error([("Z", p2), ("I", 1 - p2)])
-            model.add_all_qubit_quantum_error(flip2.tensor(flip2), ["cx"])
-
-        if kind == "readout":
-            # Measurements
-            p = rates["readout"]
-            err_ro = ReadoutError([[1 - p, p], [p, 1 - p]])
-            model.add_all_qubit_readout_error(err_ro)
+        add_noise_channel(model, ch["type"], **LEVELS[ch["level"]])
 
     return model
+
+
+def readout_error(rate: float) -> ReadoutError:
+    return ReadoutError([[1 - rate, rate], [rate, 1 - rate]])
+
+
+def add_noise_channel(
+    model: NoiseModel, kind: str, *, p1: float, p2: float, readout: float
+) -> None:
+    """Attach one channel at the specified one-qubit, two-qubit and readout rates."""
+    if kind == "readout":
+        model.add_all_qubit_readout_error(readout_error(readout))
+        return
+
+    if kind == "depolarizing":
+        error1 = depolarizing_error(p1, 1)
+        error2 = depolarizing_error(p2, 2)
+    else:
+        pauli = {"bit-flip": "X", "phase-flip": "Z"}[kind]
+        error1 = pauli_error([(pauli, p1), ("I", 1 - p1)])
+        flip = pauli_error([(pauli, p2), ("I", 1 - p2)])
+        error2 = flip.tensor(flip)
+
+    model.add_all_qubit_quantum_error(error1, ["u"])
+    model.add_all_qubit_quantum_error(error2, ["cx"])
 
 # Turn the profile the user picked into a noise config (sent back to the UI)
 def resolve_noise(profile: str, channels: list[dict] | None = None) -> dict:
