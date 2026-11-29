@@ -194,5 +194,7 @@
   .chest.target { outline: 2px solid var(--color-target); outline-offset: -2px; }
   /* You vs Quantum: a chest the player opened and found empty. */
   .chest.opened { @apply opacity-30 grayscale; }
+  /* You vs Bot vs Quantum: a chest the bot opened. */
+  .chest.opened.bot { @apply opacity-50 grayscale-0; outline: 2px solid var(--color-sky); outline-offset: -2px; }
   .chest.measured::after { @apply absolute inset-[10%] rounded-full border-2 border-red content-['']; }
 }

@@ -16,7 +16,7 @@ export interface CoachState {
   target: number | null;
   size: number;
   /** You vs Quantum: how many chests the player opened, and whether they found the treasure. */
-  opening?: { opened: number; found: boolean };
+  opening?: { opened: number; found: boolean; bot?: { opened: number; found: boolean } };
   /** Bot vs Quantum: chests the classical bot opened (from the backend), shown after measuring. */
   bot?: number;
 }
@@ -35,16 +35,18 @@ export function hintFor(s: CoachState): Hint {
     return { kicker: "Learn mode", title: "Hide the treasure", body: `Pick any of the ${s.size} chests. You will watch Grover's search find it.`, next: "Click a chest on the board" };
 
   if (s.opening) {
-    const { opened, found } = s.opening;
+    const { opened, found, bot } = s.opening;
     const yours = `You opened ${opened} chest${opened === 1 ? "" : "s"}`;
-    if (!found)
-      return { kicker: "Your turn · classical search", title: "Open chests to find the treasure", body: `${yours}. Opening chests one by one takes about ${s.size / 2} tries on average.`, next: "Click a chest on the board" };
+    const bots = bot ? ` The bot opened ${bot.opened} chest${bot.opened === 1 ? "" : "s"}, in order from chest 0.` : "";
+    if (!found && !bot?.found)
+      return { kicker: "Your turn · classical search", title: bot ? "Take turns with the bot" : "Open chests to find the treasure", body: `${yours}.${bots} Opening chests one by one takes about ${s.size / 2} tries on average.`, next: "Click a chest on the board" };
+    const searched = found ? `${yours} to find it` : `The bot found it first, in chest ${s.target}`;
     if (s.measured === null)
-      return { kicker: "Quantum's turn", title: `${yours} to find it`, body: `Now Grover's search runs the best circuit: ${s.optimal ?? "…"} rounds, one oracle call each.` };
+      return { kicker: "Quantum's turn", title: searched, body: `Now Grover's search runs the best circuit: ${s.optimal ?? "…"} rounds, one oracle call each.` };
     return {
       kicker: "Match over",
       title: s.measured === s.target ? `Quantum found it in ${s.rounds} oracle calls` : `Quantum opened chest ${s.measured}: empty`,
-      body: `${yours}. Each opened chest counts as one step, like one oracle call.`,
+      body: `${yours}.${bots} Each opened chest counts as one step, like one oracle call.`,
     };
   }
 
