@@ -31,6 +31,8 @@ interface QftState {
   guesses: number[];
   /** You vs Quantum: the player stopped guessing without finding a note. */
   gaveUp: boolean;
+  /** You vs Bot vs Quantum: the bot's turn has been shown, so quantum can play. */
+  botDone: boolean;
 
   /** Setup screen done: show the intro. */
   configure: (settings: GameSettings) => void;
@@ -45,6 +47,8 @@ interface QftState {
   guess: (note: number) => void;
   /** You vs Quantum: stop guessing; quantum takes its turn. */
   giveUp: () => void;
+  /** You vs Bot vs Quantum: the bot's turn finished on screen; quantum takes its turn. */
+  finishBot: () => void;
   undo: () => void;
   reset: () => void;
   /** Send the current op list again (e.g. after starting the backend). */
@@ -55,7 +59,7 @@ interface QftState {
 
 const run = createRunner("qft");
 const rng = createRng();
-const IDLE = { mode: null, tune: null, ops: [], okOps: [], response: null, loading: false, error: null, guesses: [], gaveUp: false };
+const IDLE = { mode: null, tune: null, ops: [], okOps: [], response: null, loading: false, error: null, guesses: [], gaveUp: false, botDone: false };
 
 export const useQft = create<QftState>()((set, get) => {
   /** Send the current op list; keeps the last good response while a new one loads. */
@@ -121,14 +125,22 @@ export const useQft = create<QftState>()((set, get) => {
       if (!userSolves(s) || !s.tune || !s.response || guessingOver(s) || !Number.isInteger(note) || s.guesses.includes(note)) return;
       if (note < 1 || note >= 2 ** (s.settings!.qubits - 1)) return; // notes are 1 … N/2 − 1
       set({ guesses: [...s.guesses, note] });
-      if (userFound(get())) setOps(correctOrder(s.settings!.qubits)); // quantum's turn
+      // Found one: quantum's turn (3-way: the bot plays first, see finishBot).
+      if (userFound(get()) && !threeWay(s)) setOps(correctOrder(s.settings!.qubits));
     },
 
     giveUp: () => {
       const s = get();
       if (!userSolves(s) || !s.response || guessingOver(s)) return;
       set({ gaveUp: true });
-      setOps(correctOrder(s.settings!.qubits));
+      if (!threeWay(s)) setOps(correctOrder(s.settings!.qubits));
+    },
+
+    finishBot: () => {
+      const s = get();
+      if (turn(s) !== "bot") return;
+      set({ botDone: true });
+      setOps(correctOrder(s.settings!.qubits)); // quantum's turn
     },
 
     // A decided match is final (it's already saved), so undo and reset stop working.
@@ -223,6 +235,17 @@ export const userFound = (s: Pick<QftState, "guesses" | "tune">) => s.tune !== n
 
 /** The player's turn is over: they found a note or gave up. */
 export const guessingOver = (s: Pick<QftState, "guesses" | "tune" | "gaveUp">) => userFound(s) || s.gaveUp;
+
+/** You vs Bot vs Quantum: the player plays first, then the bot, then quantum (requirements 4). */
+export const threeWay = (s: Pick<QftState, "mode" | "settings">) => s.mode === "match" && s.settings?.match === "user-bot-quantum";
+
+/** Whose turn it is in a match where the player guesses; null in learn mode and Bot vs Quantum. */
+export function turn(s: Pick<QftState, "mode" | "settings" | "guesses" | "tune" | "gaveUp" | "botDone" | "ops" | "response">): "you" | "bot" | "quantum" | "done" | null {
+  if (!userSolves(s)) return null;
+  if (!guessingOver(s)) return "you";
+  if (threeWay(s) && !s.botDone) return "bot";
+  return measuredBin(s) === null ? "quantum" : "done";
+}
 
 /** The finished match, or null while it's still being played. The winner rule lives in match.ts. */
 export function matchResult(s: Pick<QftState, "mode" | "settings" | "ops" | "response" | "guesses" | "tune">): MatchResult | null {

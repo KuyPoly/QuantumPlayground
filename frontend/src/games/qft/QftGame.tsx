@@ -12,6 +12,7 @@ import ResultModal from "../../shared/ui/ResultModal";
 import Stepper from "../../shared/ui/Stepper";
 import CircuitCard from "./components/CircuitCard";
 import CoachCard from "./components/CoachCard";
+import BotTurn from "./components/BotTurn";
 import GuessPanel from "./components/GuessPanel";
 import Layers from "./components/Layers";
 import PhaseView, { fmtDeg, rDeg } from "./components/PhaseView";
@@ -33,6 +34,8 @@ import {
   progress,
   swapsDone,
   useQft,
+  threeWay,
+  turn,
   userFound,
   userSolves,
   type QftOp,
@@ -120,7 +123,11 @@ export default function QftGame() {
   const classical = s.response?.classical ?? null;
   const chance = learn ? noteChance(s) : null;
   const success = isMeasured(s) ? s.response?.success_rate : undefined;
-  const step = solving ? (guessing ? 0 : isMeasured(s) ? 2 : 1) : isMeasured(s) ? 3 : layers < n ? 0 : swaps === 0 ? 1 : 2;
+  const three = threeWay(s); // You vs Bot vs Quantum: you, then the bot, then quantum
+  const whose = turn(s);
+  const turns = three ? ["Your guesses", "Bot's turn", "Quantum's turn"] : ["Your guesses", "Quantum's turn", "Measure"];
+  const turnStep = whose === "you" ? 0 : whose === "bot" ? 1 : whose === "quantum" ? (three ? 2 : 1) : 3;
+  const step = solving ? turnStep : isMeasured(s) ? 3 : layers < n ? 0 : swaps === 0 ? 1 : 2;
 
   const act = (op: QftOp) => {
     sfx.click();
@@ -134,7 +141,7 @@ export default function QftGame() {
   return (
     <div className="theme-qft game-screen flex min-h-dvh flex-col lg:h-dvh lg:overflow-hidden">
       <Menu game="qft" title="Melody Detective" subtitle={`Quantum Fourier Transform · ${size} samples · ${n} qubits`} onBack={s.leave} onHelp={() => setHelpOpen(true)}>
-        <Stepper steps={solving ? ["Your guesses", "Quantum's turn", "Measure"] : ["Layers", "Swap", "Measure"]} current={step} />
+        <Stepper steps={solving ? turns : ["Layers", "Swap", "Measure"]} current={step} />
       </Menu>
 
       {/* lg: row 1 = board | tabs (same height), row 2 = dock | Captain. Phone: board, dock, tabs, Captain. */}
@@ -195,6 +202,7 @@ export default function QftGame() {
                   onGiveUp={s.giveUp}
                 />
               )}
+              {whose === "bot" && classical && <BotTurn algorithm={s.classical} steps={classical.steps} answer={classical.answer} size={size} onDone={s.finishBot} />}
               <Waveform notes={notes} size={size} />
               <Spectrum size={size} probabilities={probabilities(s)} notes={showNotes ? notes : null} measured={bin} hidden={solving && bin === null} />
               <Layers n={n} layers={layers} swaps={swaps} gatesPerLayer={perLayer} />
@@ -273,7 +281,7 @@ export default function QftGame() {
               notes={notes}
               measuredNote={measuredNote}
               found={found}
-              solving={solving ? { checks: s.guesses.length, found: userFound(s), gaveUp: s.gaveUp } : undefined}
+              solving={solving ? { checks: s.guesses.length, found: userFound(s), gaveUp: s.gaveUp, botTurn: whose === "bot" } : undefined}
               bot={withBot && classical && bin !== null ? { algorithm: s.classical, steps: classical.steps } : undefined}
             />
           </div>

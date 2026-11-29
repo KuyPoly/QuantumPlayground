@@ -6,7 +6,7 @@ import { qiskitCode } from "./components/CircuitCard";
 import { layerRotations, rDeg } from "./components/PhaseView";
 import { columns } from "./components/QftCircuit";
 import { hintFor } from "./components/CoachCard";
-import { canApply, correctOrder, foundNote, gatesSoFar, matchResult, measuredBin, noteChance, probabilities, progress, useQft } from "./store";
+import { canApply, correctOrder, foundNote, gatesSoFar, matchResult, measuredBin, noteChance, probabilities, progress, turn, useQft } from "./store";
 import { TUNES, fold, waveform } from "./tunes";
 
 // The backend isn't called: run() is a mock that answers with a response shaped like the real one.
@@ -176,6 +176,47 @@ describe("Bot vs Quantum", () => {
       { competitor: "quantum", steps: 31, correct: true },
     ]);
     expect(result?.winner).toBe("quantum");
+  });
+});
+
+describe("You vs Bot vs Quantum (S-6)", () => {
+  beforeEach(async () => {
+    q().configure({ ...DEFAULT_SETTINGS, match: "user-bot-quantum" });
+    q().begin("match");
+    await flush();
+  });
+
+  it("takes turns: you, then the bot, then quantum", async () => {
+    expect(turn(q())).toBe("you");
+    q().finishBot(); // ignored: it's not the bot's turn yet
+    expect(q().botDone).toBe(false);
+
+    const note = q().tune!.notes[0];
+    q().guess(note);
+    expect(turn(q())).toBe("bot");
+    expect(q().ops).toEqual([]); // quantum waits for the bot
+
+    answerBin = note;
+    q().finishBot();
+    expect(turn(q())).toBe("quantum");
+    expect(lastBody().ops).toEqual(correctOrder(7));
+    await flush();
+    expect(turn(q())).toBe("done");
+  });
+
+  it("giving up also hands over to the bot first", () => {
+    q().giveUp();
+    expect(turn(q())).toBe("bot");
+    expect(q().ops).toEqual([]);
+  });
+
+  it("saves all three competitors", async () => {
+    answerBin = q().tune!.notes[0];
+    q().guess(q().tune!.notes[0]);
+    q().finishBot();
+    await flush();
+    expect(matchResult(q())?.results.map((r) => r.competitor)).toEqual(["user", "bot", "quantum"]);
+    expect(useResults.getState().results).toMatchObject([{ match: "user-bot-quantum", steps: { user: 1, bot: 896, quantum: 31 } }]);
   });
 });
 

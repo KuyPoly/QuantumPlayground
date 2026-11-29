@@ -19,7 +19,7 @@ export interface CoachState {
   measuredNote: number | null;
   found: boolean | null;
   /** You vs Quantum: the player checks notes, then quantum runs by itself. */
-  solving?: { checks: number; found: boolean; gaveUp: boolean };
+  solving?: { checks: number; found: boolean; gaveUp: boolean; botTurn?: boolean };
   /** Bot's steps, from the backend (matches with a bot). */
   bot?: { algorithm: string; steps: number };
 }
@@ -46,12 +46,18 @@ export function hintFor(s: CoachState): Hint {
   const botLine = s.bot ? ` The bot's ${s.bot.algorithm.toUpperCase()} took ${s.bot.steps.toLocaleString()} steps.` : "";
 
   if (s.solving) {
-    const { checks, found, gaveUp } = s.solving;
+    const { checks, found, gaveUp, botTurn } = s.solving;
     const qs = `${checks} check${checks === 1 ? "" : "s"}`;
     if (!found && !gaveUp)
       return checks === 0
         ? { kicker: "Your turn", title: "Find a note by ear", body: "Look at the waveform: a note k makes the wave repeat k times across the window. Type a note and press Check note. Each check is one step.", next: <>Tip: count the <b>big repeats</b> in the wave</> }
         : { kicker: qs, title: "Not that one, keep going", body: `A classical search checks notes one by one. There are ${2 ** (s.n - 1) - 1} possible notes.`, next: <>Type another note, or press <b>Give up</b></> };
+    if (botTurn)
+      return {
+        kicker: "Bot's turn",
+        title: found ? "Your turn is done. Now the bot plays" : "Bot's turn",
+        body: `A classical computer can't guess: it computes every frequency bin of all ${2 ** s.n} samples (a DFT or FFT), then picks the strongest one.`,
+      };
     if (s.measuredNote === null) return { kicker: "Quantum's turn", title: found ? "You found one! Now quantum plays" : "Quantum's turn", body: `It runs all ${s.n} layers, the swap and a measurement on the simulator.` };
     return {
       kicker: "Revealed",
