@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunResponse } from "../../shared/api/run";
 import { useResults } from "../../shared/store/results";
 import { DEFAULT_SETTINGS } from "../../shared/types";
+import { qiskitCode } from "./components/CircuitCard";
+import { layerRotations, rDeg } from "./components/PhaseView";
+import { columns } from "./components/QftCircuit";
 import { hintFor } from "./components/CoachCard";
 import { canApply, correctOrder, foundNote, gatesSoFar, matchResult, measuredBin, noteChance, probabilities, progress, useQft } from "./store";
 import { TUNES, fold, waveform } from "./tunes";
@@ -265,6 +268,46 @@ describe("Saving results (S-5)", () => {
     expect(q().ops).toEqual([]);
     expect(q().guesses).toEqual([]);
     expect(matchResult(q())).toBeNull();
+  });
+});
+
+describe("Qiskit code tab", () => {
+  it("numbers the layers, follows the player's order and hides the notes in a match", () => {
+    const hidden = qiskitCode(7, ["qft_layer", "qft_layer", "swap", "measure"], null);
+    expect(hidden).toContain("tune(qc)\nqft_layer(qc, 0)\nqft_layer(qc, 1)\nswap(qc)\nqc.measure_all()");
+    expect(hidden).toContain("notes = ...");
+    expect(hidden).not.toMatch(/notes = \[/);
+    expect(qiskitCode(7, [], [4, 10, 20])).toContain("notes = [4, 10, 20]");
+  });
+});
+
+describe("Circuit drawing and phase dial", () => {
+  it("draws each layer as H then controlled-R gates on the right qubits (same as backend qft.py)", () => {
+    const cols = columns(3, ["qft_layer", "qft_layer", "qft_layer", "swap", "measure"]);
+    expect(cols).toEqual([
+      { kind: "tune" },
+      { kind: "h", qubit: 2, layer: 1 },
+      { kind: "r", k: 2, control: 1, target: 2, layer: 1 },
+      { kind: "r", k: 3, control: 0, target: 2, layer: 1 },
+      { kind: "h", qubit: 1, layer: 2 },
+      { kind: "r", k: 2, control: 0, target: 1, layer: 2 },
+      { kind: "h", qubit: 0, layer: 3 },
+      { kind: "swap", a: 0, b: 2 },
+      { kind: "measure" },
+    ]);
+    // The full QFT has n H + n(n−1)/2 R + ⌊n/2⌋ swaps, like the backend's gate_count.
+    const full = columns(7, correctOrder(7).slice(0, -1));
+    expect(full.filter((c) => c.kind === "h")).toHaveLength(7);
+    expect(full.filter((c) => c.kind === "r")).toHaveLength(21);
+    expect(full.filter((c) => c.kind === "swap")).toHaveLength(3);
+  });
+
+  it("the dial shows each layer's rotation angles", () => {
+    expect(rDeg(2)).toBe(90);
+    expect(rDeg(3)).toBe(45);
+    expect(layerRotations(7, 1)).toEqual([2, 3, 4, 5, 6, 7]);
+    expect(layerRotations(7, 7)).toEqual([]); // the last layer is H only
+    expect(layerRotations(7, 0)).toEqual([]);
   });
 });
 

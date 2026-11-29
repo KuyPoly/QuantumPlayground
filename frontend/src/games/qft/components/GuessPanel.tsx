@@ -30,7 +30,7 @@ export default function GuessPanel({ maxNote, guesses, open, onGuess, onGiveUp }
   return (
     <div className="flex flex-col gap-2">
       <form className="flex flex-wrap items-center gap-2" onSubmit={submit}>
-        <label htmlFor="qft-guess" className="font-display text-[13px] font-semibold text-gold-l">
+        <label htmlFor="qft-guess" className="font-display text-[13px] font-semibold text-ink">
           Your guess
         </label>
         <input
@@ -51,12 +51,12 @@ export default function GuessPanel({ maxNote, guesses, open, onGuess, onGiveUp }
         <button className="btn ghost h-9 px-3 text-sm" type="button" disabled={!open} onClick={onGiveUp}>
           Give up
         </button>
-        <span className="text-xs text-glass-t">{repeat ? "Already checked." : `${guesses.length} check${guesses.length === 1 ? "" : "s"}`}</span>
+        <span className="text-xs text-ink-soft">{repeat ? "Already checked." : `${guesses.length} check${guesses.length === 1 ? "" : "s"}`}</span>
       </form>
       {guesses.length > 0 && (
         <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label="Your checks">
           {guesses.map((g) => (
-            <li key={g.note} className={`rounded-md px-2 py-0.5 font-mono text-xs font-semibold ${g.hit ? "bg-lcd-on text-ink motion-safe:animate-pop" : "bg-neg/30 text-[#ffd0c9]"}`}>
+            <li key={g.note} className={`rounded-md px-2 py-0.5 font-mono text-xs font-semibold ${g.hit ? "bg-ok-l text-ink ring-2 ring-ok ring-inset motion-safe:animate-pop" : "bg-neg/20 text-bad ring-2 ring-neg/50 ring-inset"}`}>
               {g.note} {g.hit ? "✓" : "✗"}
             </li>
           ))}
