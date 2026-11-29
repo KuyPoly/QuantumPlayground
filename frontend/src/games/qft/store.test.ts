@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS } from "../../shared/types";
 import { qiskitCode } from "./components/CircuitCard";
 import { layerRotations, rDeg } from "./components/PhaseView";
 import { columns } from "./components/QftCircuit";
+import { axisTicks, peakBins } from "./components/Spectrum";
 import { hintFor } from "./components/CoachCard";
 import { canApply, correctOrder, foundNote, gatesSoFar, matchResult, measuredBin, noteChance, probabilities, progress, turn, useQft } from "./store";
 import { TUNES, fold, waveform } from "./tunes";
@@ -319,6 +320,22 @@ describe("Qiskit code tab", () => {
     expect(hidden).toContain("notes = ...");
     expect(hidden).not.toMatch(/notes = \[/);
     expect(qiskitCode(7, [], [4, 10, 20])).toContain("notes = [4, 10, 20]");
+  });
+});
+
+describe("Spectrum numbers", () => {
+  it("labels the axis every N/16 bars plus the last bar", () => {
+    expect(axisTicks(128)).toEqual([0, 8, 16, 24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 127]);
+    expect(axisTicks(1024)[1]).toBe(64);
+    expect(axisTicks(1024).at(-1)).toBe(1023);
+  });
+
+  it("numbers only the tall bars", () => {
+    const p = Array(128).fill(0);
+    p[3] = 0.5;
+    p[125] = 0.5;
+    p[40] = 0.01; // too small to label
+    expect(peakBins(p)).toEqual([3, 125]);
   });
 });
 
