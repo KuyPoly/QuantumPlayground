@@ -87,16 +87,19 @@ export function hintFor(s: CoachState): Hint {
 export default function CoachCard(props: CoachState) {
   const h = hintFor(props);
   return (
-    <div className="flex flex-col" aria-live="polite">
-      <div className="bubble">
-        <h3 key={h.title} className="m-0 text-lg leading-tight font-bold motion-safe:animate-rise">{h.title}</h3>
-        <p className="m-0 text-[15px]">{h.body}</p>
-        {h.next && <div className="self-start rounded-lg bg-gold-l px-2.5 py-1 font-display text-[14px] font-medium text-[#7a4300] [&_b]:font-bold [&_b]:text-ink">{h.next}</div>}
+    // A chat message from the Captain: message box (corner squared toward the avatar), avatar on the right.
+    <div className="flex items-end gap-2" aria-live="polite">
+      <div className="min-w-0 flex-1">
+        {/* Fixed height: the card must not grow or shrink as the hint changes. */}
+        <div className="flex h-47 flex-col gap-1 overflow-y-auto rounded-2xl rounded-br-sm border-3 border-wood-d bg-paper px-3.5 py-2.5 text-ink shadow-[var(--lip)]">
+          <span className="self-start rounded-full bg-ink px-2.5 py-0.5 font-display text-xs font-semibold text-paper">Captain · {h.kicker}</span>
+          <h3 key={h.title} className="m-0 text-base leading-tight font-bold motion-safe:animate-rise">{h.title}</h3>
+          <p className="m-0 text-sm">{h.body}</p>
+          {h.next && <div className="mt-auto self-start rounded-lg bg-gold-l px-2.5 py-1 font-display text-[13px] font-medium text-[#7a4300] [&_b]:font-bold [&_b]:text-ink">{h.next}</div>}
+        </div>
       </div>
-      <div className="mt-3.5 flex items-end gap-2">
-        <Parrot className="ml-3 w-16" />
-        <span className="mb-1 rounded-full bg-ink px-2.5 py-0.5 font-display text-xs font-semibold text-paper">Captain · {h.kicker}</span>
-      </div>
+      {/* Mirrored so the Captain faces the message. */}
+      <Parrot className="w-14 flex-none -scale-x-100" />
     </div>
   );
 }

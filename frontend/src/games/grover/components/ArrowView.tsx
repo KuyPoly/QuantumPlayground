@@ -20,7 +20,7 @@ export default function ArrowView({ theta, rounds, optimal }: Props) {
   const ticks = theta === null || optimal === null ? [] : Array.from({ length: optimal + 7 }, (_, j) => j);
 
   return (
-    <svg className="w-full max-w-[200px] self-center text-ink [&_.needle]:transition-transform [&_.needle]:duration-500 [&_.needle]:ease-bounce [&_text]:font-sans" viewBox="0 0 172 110" role="img" aria-label={`State arrow at ${deg(angle)}; the treasure is at 90°`}>
+    <svg className="w-full max-w-[320px] flex-none self-center text-ink lg:max-w-none [&_.needle]:transition-transform [&_.needle]:duration-500 [&_.needle]:ease-bounce [&_text]:font-sans" viewBox="0 0 172 110" role="img" aria-label={`State arrow at ${deg(angle)}; the treasure is at 90°`}>
       <path d={`M${CX - R - 6} ${CY}A${R + 6} ${R + 6} 0 0 1 ${CX + R + 6} ${CY}`} fill="none" stroke="currentColor" strokeOpacity={0.18} />
       <line x1={CX} y1={CY} x2={CX} y2={CY - R - 8} stroke="var(--acc-d)" strokeDasharray="2 3" />
       <line x1={CX} y1={CY} x2={CX + R + 8} y2={CY} stroke="currentColor" strokeOpacity={0.3} />

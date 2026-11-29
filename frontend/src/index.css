@@ -145,7 +145,8 @@
   .bubble::after {
     @apply absolute -bottom-[15px] left-12 size-0 border-x-[9px] border-t-[12px] border-x-transparent border-t-wood-d content-[''];
   }
-
+  /* Parrot sits to the left: tail points left. */
+  .bubble.left::after { left: -15px; bottom: 22px; border-width: 9px 12px 9px 0; border-color: transparent var(--color-wood-d) transparent transparent; }
   /* Sea-glass data panel. */
   .glass { @apply rounded-2xl border-2 border-glass-line bg-glass text-white; }
 
@@ -179,22 +180,15 @@
   .tok { @apply rounded-md border border-opt-line bg-chip px-2 py-0.5 font-mono text-xs text-ink; }
   .tok.on { @apply border-gold-d bg-gold-l; }
 
-  /* Grover board: fit the grid (7 qubits = 16 × 8 chests of 62:54) inside its container. */
-  .board { width: min(100cqw - 24px, (100cqh - 40px) * var(--cols) / var(--rows) * 62 / 54); }
-  /* A chest: wood body, darker lid band; the cyan tint is the chest's probability (data). */
-  .chest {
-    @apply relative aspect-[62/54] overflow-hidden rounded-[4px] bg-[#a8692f] transition-[box-shadow] duration-500 ease-out;
-    /* hard-stop bands: lid, strap and lock, not a colour blend */
-    background-image: linear-gradient(#f9c23c, #f9c23c), linear-gradient(#c98a45 0 36%, #5a3414 36% 46%, transparent 46%);
-    background-size: 16% 18%, 100% 100%;
-    background-position: 50% 42%, 0 0;
-    background-repeat: no-repeat;
-    box-shadow: inset 0 0 0 999px rgb(var(--glow) / calc(var(--rel) * 1));
-  }
-  .chest.target { outline: 2px solid var(--color-target); outline-offset: -2px; }
+  /* The sandy deck the chests sit on: sand with faint boardwalk lines. */
+  .deck { background: repeating-linear-gradient(0deg, transparent 0 27px, rgb(139 90 43 / 0.12) 27px 28px), var(--color-sand); }
+  /* A chest: the SVG drawing (Board.tsx); the cyan tint and halo are the chest's probability (data). */
+  .chest { @apply relative block aspect-[62/54] rounded-[5px] p-0 transition-transform duration-150 ease-out; }
+  .chest > svg { @apply absolute inset-0 size-full overflow-visible; filter: drop-shadow(0 0 calc(var(--rel) * 7px) rgb(var(--glow))) drop-shadow(0 2px 0 rgb(90 55 20 / 0.3)); }
+  .chest.target { outline: 2px solid var(--color-gold-d); outline-offset: 1px; box-shadow: 0 0 10px 2px var(--color-target); }
   /* You vs Quantum: a chest the player opened and found empty. */
-  .chest.opened { @apply opacity-30 grayscale; }
+  .chest.opened { @apply opacity-85; }
   /* You vs Bot vs Quantum: a chest the bot opened. */
-  .chest.opened.bot { @apply opacity-50 grayscale-0; outline: 2px solid var(--color-sky); outline-offset: -2px; }
+  .chest.opened.bot { outline: 2px solid var(--color-sky); outline-offset: 1px; }
   .chest.measured::after { @apply absolute inset-[10%] rounded-full border-2 border-red content-['']; }
 }
