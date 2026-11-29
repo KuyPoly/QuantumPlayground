@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.app.engine.games import qft
+from app.engine.games import qft
 from app.engine.numpy_sim import NumpySimulator
 
 
