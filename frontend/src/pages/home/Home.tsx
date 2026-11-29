@@ -1,17 +1,17 @@
 // Home screen: the island sign, the Captain's welcome, and a plank for each game plus Compare. Fits in one screen.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { checkHealth } from "../../shared/api/client";
 import Link from "../../shared/ui/Link";
-import { GAME_ICONS } from "../../shared/ui/Menu";
+import { GAME_ART } from "../../shared/ui/art";
 import Parrot from "../../shared/ui/Parrot";
 import type { Route } from "../../app/router";
 
-const CARDS: { to: Route; icon: ReactNode; title: string; tag: string; blurb: string; cta: string }[] = [
-  { to: "/game1", icon: GAME_ICONS.grover, title: "Treasure Hunt", tag: "Grover's search", blurb: "Find one chest among many, fast.", cta: "Play" },
-  { to: "/game2", icon: GAME_ICONS.bv, title: "Secret Code", tag: "Bernstein–Vazirani", blurb: "Crack a hidden code in one question.", cta: "Play" },
-  { to: "/game3", icon: GAME_ICONS.qft, title: "Melody Detective", tag: "Quantum Fourier Transform", blurb: "Hear the notes inside a sound.", cta: "Play" },
-  { to: "/compare", icon: GAME_ICONS.compare, title: "Compare", tag: "Your results", blurb: "Classical vs quantum cost, and your matches.", cta: "Open" },
+const CARDS: { to: Route; art: string; title: string; tag: string; blurb: string; cta: string }[] = [
+  { to: "/game1", art: GAME_ART.grover, title: "Treasure Hunt", tag: "Grover's search", blurb: "Find one chest among many, fast.", cta: "Play" },
+  { to: "/game2", art: GAME_ART.bv, title: "Secret Code", tag: "Bernstein–Vazirani", blurb: "Crack a hidden code in one question.", cta: "Play" },
+  { to: "/game3", art: GAME_ART.qft, title: "Melody Detective", tag: "Quantum Fourier Transform", blurb: "Hear the notes inside a sound.", cta: "Play" },
+  { to: "/compare", art: GAME_ART.compare, title: "Compare", tag: "Your results", blurb: "Classical vs quantum cost, and your matches.", cta: "Open" },
 ];
 
 const STATUS = {
@@ -53,9 +53,13 @@ export default function Home() {
               className="card group gap-1.5 p-3 no-underline transition duration-200 ease-out hover:-translate-y-1 hover:bg-paper sm:p-4 motion-safe:animate-rise"
             >
               <span className="flex items-center gap-3">
-                <span className="grid size-11 flex-none place-items-center rounded-full border-3 border-wood-d bg-wood text-ink transition duration-300 ease-bounce group-hover:-rotate-8 sm:size-13 [&_svg]:size-5 sm:[&_svg]:size-6">
-                  {c.icon}
-                </span>
+                <img
+                  src={c.art}
+                  alt=""
+                  aria-hidden="true"
+                  draggable={false}
+                  className="size-14 flex-none object-contain drop-shadow-[0_3px_2px_rgb(60_40_10/0.3)] sm:size-16"
+                />
                 <span className="min-w-0">
                   <h2 className="m-0 text-lg leading-tight font-bold sm:text-[22px]">{c.title}</h2>
                   <span className="block text-xs leading-tight font-semibold text-ink-soft sm:text-sm">{c.tag}</span>
