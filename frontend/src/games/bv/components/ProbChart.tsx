@@ -13,7 +13,7 @@ interface Props {
 }
 
 const TOP = 8;
-const NOTE = "m-0 text-center text-[13px] text-glass-t";
+const NOTE = "m-0 text-center text-[13px] text-ink-soft";
 
 export function topCodes(probabilities: number[], count = TOP): { index: number; p: number }[] {
   return probabilities
@@ -25,10 +25,10 @@ export function topCodes(probabilities: number[], count = TOP): { index: number;
 
 function Row({ code, p, mine }: { code: string; p: number; mine: boolean }) {
   return (
-    <li className={`grid grid-cols-[auto_minmax(0,1fr)_60px] items-center gap-3 rounded-lg px-2.5 py-1 ${mine ? "bg-white/10 ring-2 ring-target ring-inset" : ""}`}>
-      <code className={`font-mono text-sm font-semibold tracking-wider ${mine ? "text-gold-l" : "text-glass-t"}`}>{code}</code>
-      <span className="h-2.5 overflow-hidden rounded-full bg-glass-2">
-        <i className={`block h-full rounded-full transition-[width] duration-500 ease-out ${mine ? "bg-target" : "bg-pos"}`} style={{ width: `${p * 100}%` }} />
+    <li className={`grid grid-cols-[auto_minmax(0,1fr)_60px] items-center gap-3 rounded-lg px-2.5 py-1 ${mine ? "bg-gold-l ring-2 ring-gold-d ring-inset" : "bg-paper/60"}`}>
+      <code className={`font-mono text-sm font-semibold tracking-wider ${mine ? "text-ink" : "text-ink-soft"}`}>{code}</code>
+      <span className="h-2.5 overflow-hidden rounded-full bg-rule">
+        <i className={`block h-full rounded-full transition-[width] duration-500 ease-out ${mine ? "bg-gold-d" : "bg-pos"}`} style={{ width: `${p * 100}%` }} />
       </span>
       <b className="text-right font-mono text-[13px] tabular-nums">{pct(p)}</b>
     </li>

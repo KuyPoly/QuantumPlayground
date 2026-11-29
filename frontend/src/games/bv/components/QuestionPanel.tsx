@@ -13,7 +13,7 @@ interface Props {
   bot?: Question[];
 }
 
-const LAB = "font-display text-[13px] font-semibold text-glass-t";
+const LAB = "font-display text-[13px] font-semibold text-ink-soft";
 
 export default function QuestionPanel({ n, questions, onAsk, onGuess, bot }: Props) {
   const [query, setQuery] = useState("0".repeat(n));
@@ -49,7 +49,7 @@ export default function QuestionPanel({ n, questions, onAsk, onGuess, bot }: Pro
             Ask
           </button>
         </div>
-        <p className="m-0 text-center text-[13px] text-glass-t">The oracle answers 1 if the secret has an odd number of 1s among the bits you picked.</p>
+        <p className="m-0 text-center text-[13px] text-ink-soft">The oracle answers 1 if the secret has an odd number of 1s among the bits you picked.</p>
       </div>
 
       <QuestionList label={questions.length === 0 ? "No questions yet" : `Your questions: ${questions.length}`} questions={questions} />
@@ -88,8 +88,8 @@ function QuestionList({ label, questions }: { label: string; questions: Question
       {questions.length > 0 && (
         <ol className="m-0 flex list-none flex-wrap gap-2 p-0" aria-label={label}>
           {questions.map((q, i) => (
-            <li key={i} className="flex items-center gap-2 rounded-lg bg-white/10 px-2.5 py-1 font-mono text-sm motion-safe:animate-rise">
-              <span className="text-glass-t">{q.query}</span>
+            <li key={i} className="flex items-center gap-2 rounded-lg bg-paper/70 px-2.5 py-1 font-mono text-sm motion-safe:animate-rise">
+              <span className="text-ink-soft">{q.query}</span>
               <b className={`grid size-6 place-items-center rounded-md ${q.answer ? "bg-gold text-ink" : "bg-plank text-ink-soft"}`}>{q.answer}</b>
             </li>
           ))}
