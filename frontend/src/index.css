@@ -190,5 +190,6 @@
   .chest.opened { @apply opacity-85; }
   /* You vs Bot vs Quantum: a chest the bot opened. */
   .chest.opened.bot { outline: 2px solid var(--color-sky); outline-offset: 1px; }
-  .chest.measured::after { @apply absolute inset-[10%] rounded-full border-2 border-red content-['']; }
+  /* A wrong measurement gets the red ring; a found treasure is marked by its gold outline instead. */
+  .chest.measured:not(.target)::after { @apply absolute inset-[10%] rounded-full border-2 border-red content-['']; }
 }

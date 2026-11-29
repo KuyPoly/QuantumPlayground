@@ -32,7 +32,7 @@ describe("headline", () => {
 
   it("user win", () => {
     const h = headline(make([{ competitor: "user", steps: 5, correct: true }, { competitor: "quantum", steps: 8, correct: true }], "user"));
-    expect(h.title).toBe("You win! 🎉");
+    expect(h.title).toBe("You win!");
   });
 
 });

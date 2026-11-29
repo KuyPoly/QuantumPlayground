@@ -44,6 +44,31 @@ export const ICONS = {
   mute: svg(<path d="M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6" />, 2.2),
   undo: svg(<path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3" />, 2.4),
   reset: svg(<path d="M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0 0 12.4 2.5M18.5 9A7 7 0 0 0 6.1 6.5" />, 2.2),
+  user: svg(
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21a8 8 0 0 1 16 0" />
+    </>,
+    2.2,
+  ),
+  bot: svg(
+    <>
+      <rect x="4" y="8" width="16" height="12" rx="3" />
+      <path d="M12 8V4M9 13v1M15 13v1M2 13v3M22 13v3" />
+    </>,
+    2.2,
+  ),
+  atom: svg(
+    <>
+      <circle cx="12" cy="12" r="1.5" />
+      <ellipse cx="12" cy="12" rx="10" ry="4" />
+      <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)" />
+      <ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(120 12 12)" />
+    </>,
+    1.8,
+  ),
+  check: svg(<path d="M5 12.5l4.5 4.5L19 7" />, 3),
+  cross: svg(<path d="M6 6l12 12M18 6L6 18" />, 3),
 };
 
 interface Props {

@@ -111,10 +111,11 @@ export default function Board({ n, probabilities, target, measured, hidden, onPi
       >
         {Array.from({ length: size }, (_, i) => {
           const p = probabilities[i] ?? 0;
-          const rel = hidden ? 0 : Math.sqrt(p); // absolute √p scale: small chances stay visible, overshoot dims the target
           const byBot = botOpened.includes(i);
           const isOpen = byBot || opened.includes(i);
           const showsGold = i === target && (isOpen || i === measured);
+          // absolute √p scale: small chances stay visible, overshoot dims the target. A found treasure drops the tint so the gold shows.
+          const rel = hidden || showsGold ? 0 : Math.sqrt(p);
           const cls = ["chest", isOpen && i !== target && "opened", byBot && "bot", i === target && "target", i === measured && "measured", i === measured && i === target && "z-10 motion-safe:animate-pop"].filter(Boolean).join(" ");
           const label = `Chest ${i} (${bin(i, n)})${hidden ? "" : `: ${pct(p)}`}${i === target ? ", treasure" : isOpen ? ", empty" : ""}${byBot ? " (opened by the bot)" : ""}`;
           const style = { "--rel": rel.toFixed(4), "--p": (hidden ? 0 : p).toFixed(4) } as CSSProperties;
@@ -130,7 +131,7 @@ export default function Board({ n, probabilities, target, measured, hidden, onPi
           ) : (
             <span key={i} className={cls} style={style} aria-label={label} title={label}>
               {art}
-              {!hidden && p >= 0.01 && <i className={`absolute bottom-[3px] left-1/2 h-[calc(var(--p)*(100%-6px))] w-[max(2px,14%)] -translate-x-1/2 rounded-xs transition-[height] duration-500 ease-out ${i === target ? "bg-target" : "bg-white"}`} />}
+              {!hidden && !showsGold && p >= 0.01 && <i className={`absolute bottom-[3px] left-1/2 h-[calc(var(--p)*(100%-6px))] w-[max(2px,14%)] -translate-x-1/2 rounded-xs transition-[height] duration-500 ease-out ${i === target ? "bg-target" : "bg-white"}`} />}
             </span>
           );
         })}
