@@ -17,10 +17,10 @@ const TILE = "grid h-12 place-items-center rounded-xl border-3 font-mono text-xl
 const LOOK = {
   "1": "border-gold-d bg-gold text-ink shadow-[0_4px_0_rgb(90_55_20/0.45)]",
   "0": "border-wood-d bg-plank text-ink-soft shadow-[0_4px_0_rgb(90_55_20/0.45)]",
-  "?": "border-dashed border-glass-line bg-white/5 text-glass-t",
+  "?": "border-dashed border-wood-d/60 bg-paper/50 text-ink-soft",
 };
 const FLIP = "hover:-translate-y-0.5 hover:brightness-105 active:translate-y-[3px] active:shadow-none";
-const LAB = "font-display text-[13px] font-semibold text-glass-t";
+const LAB = "font-display text-[13px] font-semibold text-ink-soft";
 
 export default function CodeLock({ n, secret, measured, onFlip }: Props) {
   const bits = Array.from({ length: n }, (_, i) => i);
@@ -53,7 +53,7 @@ export default function CodeLock({ n, secret, measured, onFlip }: Props) {
             return (
               <span
                 key={i}
-                className={`grid h-10 place-items-center rounded-lg border-2 font-mono text-lg font-bold motion-safe:animate-rise ${hit ? "border-ok-l text-ok-l" : "border-neg bg-neg/15 text-neg"}`}
+                className={`grid h-10 place-items-center rounded-lg border-2 font-mono text-lg font-bold motion-safe:animate-rise ${hit ? "border-ok bg-paper text-ok" : "border-bad bg-bad/10 text-bad"}`}
                 aria-label={`Qubit ${n - 1 - i}: ${measured[i]}, ${hit ? "matches" : "wrong"}`}
               >
                 {measured[i]}
@@ -66,7 +66,7 @@ export default function CodeLock({ n, secret, measured, onFlip }: Props) {
       <div className="grid gap-1.5 sm:gap-2" style={cols} aria-hidden="true">
         <span />
         {bits.map((i) => (
-          <span key={i} className="text-center font-mono text-xs text-glass-t">
+          <span key={i} className="text-center font-mono text-xs text-ink-soft">
             q{n - 1 - i}
           </span>
         ))}

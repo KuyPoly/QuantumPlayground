@@ -2,9 +2,7 @@
 // backend (BV runs on Qiskit Aer) and the page shows the returned probabilities.
 
 import { useEffect, useState } from "react";
-import { toTokens } from "../../shared/sim/circuit";
 import { sfx } from "../../shared/ui/audio";
-import CircuitView from "../../shared/ui/CircuitView";
 import { pct } from "../../shared/ui/format";
 import GameSetup from "../../shared/ui/GameSetup";
 import Intro, { type IntroStep } from "../../shared/ui/Intro";
@@ -12,6 +10,7 @@ import Lamp from "../../shared/ui/Lamp";
 import Menu, { ICONS } from "../../shared/ui/Menu";
 import ResultModal from "../../shared/ui/ResultModal";
 import Stepper from "../../shared/ui/Stepper";
+import CircuitCard from "./components/CircuitCard";
 import CodeLock from "./components/CodeLock";
 import CoachCard from "./components/CoachCard";
 import ProbChart from "./components/ProbChart";
@@ -109,83 +108,55 @@ export default function BvGame() {
         )}
       </Menu>
 
-      <section className="grid flex-1 gap-3 px-3 pt-3 pb-3 sm:px-4 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="flex min-w-0 flex-col gap-3 lg:min-h-0">
-          <div className="glass flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
-            <div className="flex min-h-[58px] items-center gap-3 px-4 py-2">
-              <Lamp
-                state={measured !== null ? (measured === s.secret ? "ok" : "bad") : s.loading ? "on" : "off"}
-                label={measured !== null ? (measured === s.secret ? "Code cracked" : "Wrong code") : s.loading ? "Running" : "Idle"}
-              />
-              <div className="min-w-0">
-                <b className="block font-display text-[15px] font-semibold">{learn ? "Learn mode" : "Match"}</b>
-                <span className="block truncate text-[13px] text-glass-t">
-                  {learn ? (s.ops.length ? "Secret locked in" : "Click a bit to flip it") : measured !== null ? `The code was ${s.secret}` : asking ? "Code hidden · ask questions, then guess" : "Code hidden"}
-                </span>
-              </div>
-              <span className="flex-1" />
-              {done && (
-                <button className="btn pri h-9 px-3 text-sm motion-safe:animate-pop" onClick={() => setResultOpen(true)}>
-                  See results
-                </button>
-              )}
-              {s.loading && <span className="hidden text-xs text-glass-t motion-safe:animate-pulse sm:inline">Running on the simulator…</span>}
-              {chance !== null && (
-                <div className="lcd text-right">
-                  <b key={chance} className="block font-display text-[22px] leading-none font-semibold text-lcd-on tabular-nums motion-safe:animate-pop">{pct(chance)}</b>
-                  <span className="block text-xs">Secret chance</span>
-                </div>
-              )}
+      {/* lg: row 1 = code lock | tabs (same height), row 2 = dock | Captain. Phone: lock, dock, tabs, Captain. Same as Treasure Hunt. */}
+      <section className="grid flex-1 gap-3 px-3 pt-3 pb-3 sm:px-4 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[minmax(0,1fr)_auto]">
+        {/* Asking matches have no step buttons, so the lock card takes their row too. */}
+        <div className={`card flex min-w-0 flex-col gap-0 overflow-hidden !p-0 lg:min-h-0 ${solving ? "lg:row-span-2" : ""}`}>
+          <div className="flex min-h-[58px] items-center gap-3 px-4 py-2">
+            <Lamp
+              state={measured !== null ? (measured === s.secret ? "ok" : "bad") : s.loading ? "on" : "off"}
+              label={measured !== null ? (measured === s.secret ? "Code cracked" : "Wrong code") : s.loading ? "Running" : "Idle"}
+            />
+            <div className="min-w-0">
+              <b className="block font-display text-[15px] font-semibold">{learn ? "Learn mode" : "Match"}</b>
+              <span className="block truncate text-[13px] text-ink-soft">
+                {learn ? (s.ops.length ? "Secret locked in" : "Click a bit to flip it") : measured !== null ? `The code was ${s.secret}` : asking ? "Code hidden · ask questions, then guess" : "Code hidden"}
+              </span>
             </div>
-            {s.error && (
-              <p className="m-0 flex items-center gap-3 bg-neg/20 px-4 py-2 font-bold text-[#ffd0c9]" role="alert">
-                {s.error}
-                <button className="btn ml-auto h-8 text-xs" onClick={s.retry}>
-                  Try again
-                </button>
-              </p>
+            <span className="flex-1" />
+            {done && (
+              <button className="btn pri h-9 px-3 text-sm motion-safe:animate-pop" onClick={() => setResultOpen(true)}>
+                See results
+              </button>
             )}
-            <div className="flex flex-col justify-center-safe gap-6 overflow-y-auto bg-glass-2 px-3 py-6 sm:px-6 lg:min-h-0 lg:flex-1">
-              <CodeLock n={n} secret={showSecret ? s.secret : null} measured={measured} onFlip={learn && s.ops.length === 0 ? flip : undefined} />
-              {asking ? (
-                <QuestionPanel n={n} questions={s.questions} onAsk={s.ask} onGuess={s.submitGuess} bot={threeWay ? botQuestions(s) : undefined} />
-              ) : (
-                <ProbChart n={n} probabilities={probabilities(s)} secret={showSecret ? s.secret : null} hidden={!learn && measured === null} />
-              )}
-            </div>
-          </div>
-
-          <div className={`flex-none items-start justify-center gap-2 sm:gap-6 ${solving ? "hidden" : "flex"}`}>
-            {ACTIONS.map((a) => (
-              <div key={a.op} className="flex w-[78px] flex-col items-center gap-1.5 sm:w-[120px]">
-                <button className={`rb flex-col gap-0 ${hot === a.op ? "hot" : ""}`} disabled={!canApply(s, a.op) || s.loading} onClick={() => act(a.op)} aria-keyshortcuts={a.key}>
-                  <span className="text-xs font-semibold opacity-75">{a.key}</span>
-                  {LABELS[a.op]}
-                </button>
-                <span className="bcap">{a.sub}</span>
+            {s.loading && <span className="hidden text-xs text-ink-soft motion-safe:animate-pulse sm:inline">Running on the simulator…</span>}
+            {chance !== null && (
+              <div className="lcd text-right">
+                <b key={chance} className="block font-display text-[22px] leading-none font-semibold text-lcd-on tabular-nums motion-safe:animate-pop">{pct(chance)}</b>
+                <span className="block text-xs">Secret chance</span>
               </div>
-            ))}
-            <div className="flex flex-col gap-2 self-center">
-              <button className="btn h-9 px-3 text-sm" onClick={s.undo} disabled={s.ops.length === 0 || done} aria-keyshortcuts="U">
-                {ICONS.undo} Undo
-              </button>
-              <button className="btn h-9 px-3 text-sm" onClick={s.reset} disabled={s.ops.length === 0 || done}>
-                {ICONS.reset} Reset
-              </button>
-            </div>
+            )}
           </div>
-
-          <CircuitView
-            tokens={toTokens(s.ops, LABELS, "measure")}
-            empty={solving ? "quantum plays after your guess" : `all ${n} qubits |0⟩ · helper |−⟩`}
-            note={`${asked} oracle call${asked === 1 ? "" : "s"}`}
-          />
+          {s.error && (
+            <p className="m-0 flex items-center gap-3 bg-neg/20 px-4 py-2 font-bold text-bad" role="alert">
+              {s.error}
+              <button className="btn ml-auto h-8 text-xs" onClick={s.retry}>
+                Try again
+              </button>
+            </p>
+          )}
+          <div className="deck flex flex-col justify-center-safe gap-6 overflow-y-auto px-3 py-6 sm:px-6 lg:min-h-0 lg:flex-1">
+            <CodeLock n={n} secret={showSecret ? s.secret : null} measured={measured} onFlip={learn && s.ops.length === 0 ? flip : undefined} />
+            {asking ? (
+              <QuestionPanel n={n} questions={s.questions} onAsk={s.ask} onGuess={s.submitGuess} bot={threeWay ? botQuestions(s) : undefined} />
+            ) : (
+              <ProbChart n={n} probabilities={probabilities(s)} secret={showSecret ? s.secret : null} hidden={!learn && measured === null} />
+            )}
+          </div>
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
-          <CoachCard mode={learn ? "learn" : "match"} n={n} progress={onPath} queries={asked} chance={chance} secret={s.secret} measured={measured} verdict={explain(s.ops)} solving={solving ? { asked: s.questions.length, guess: s.guess } : undefined} />
-          <div className="card gap-1.5 p-4">
-            <h3 className="m-0 text-base font-bold">The maths, live</h3>
+        <div className="flex min-w-0 flex-col max-lg:order-2 lg:min-h-0">
+          <CircuitCard n={n} ops={s.ops} labels={LABELS} secret={showSecret ? s.secret : null} calls={asked}>
             <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-1 [&_dd]:m-0 [&_dd]:border-l-3 [&_dd]:border-transparent [&_dd]:px-2 [&_dd]:py-px [&_dd]:font-math [&_dd]:text-[15px] [&_dt]:text-[12px] [&_dt]:text-ink-soft">
               <dt>possible codes</dt>
               <dd>N = 2<sup>{n}</sup> = {2 ** n}</dd>
@@ -207,8 +178,38 @@ export default function BvGame() {
                 </>
               )}
             </dl>
+          </CircuitCard>
+        </div>
+
+        {/* sm+: equal side columns keep the three step buttons centred under the lock, Undo/Reset sit to the right. */}
+        {!solving && (
+          <div className="flex min-w-0 items-start justify-center gap-2 max-lg:order-1 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:gap-6 lg:self-center">
+            <span className="max-sm:hidden" />
+            <div className="flex items-start gap-2 sm:gap-6">
+              {ACTIONS.map((a) => (
+                <div key={a.op} className="flex w-[78px] flex-col items-center gap-1.5 sm:w-[120px]">
+                  <button className={`rb flex-col gap-0 ${hot === a.op ? "hot" : ""}`} disabled={!canApply(s, a.op) || s.loading} onClick={() => act(a.op)} aria-keyshortcuts={a.key}>
+                    <span className="text-xs font-semibold opacity-75">{a.key}</span>
+                    {LABELS[a.op]}
+                  </button>
+                  <span className="bcap">{a.sub}</span>
+                </div>
+              ))}
+            </div>
+            <div className="flex flex-col gap-2 self-center sm:justify-self-start">
+              <button className="btn h-9 px-3 text-sm" onClick={s.undo} disabled={s.ops.length === 0 || done} aria-keyshortcuts="U">
+                {ICONS.undo} Undo
+              </button>
+              <button className="btn h-9 px-3 text-sm" onClick={s.reset} disabled={s.ops.length === 0 || done}>
+                {ICONS.reset} Reset
+              </button>
+            </div>
           </div>
-        </aside>
+        )}
+
+        <div className="min-w-0 max-lg:order-3">
+          <CoachCard mode={learn ? "learn" : "match"} n={n} progress={onPath} queries={asked} chance={chance} secret={s.secret} measured={measured} verdict={explain(s.ops)} solving={solving ? { asked: s.questions.length, guess: s.guess } : undefined} />
+        </div>
       </section>
 
       {result && resultOpen && <ResultModal result={result} onPlayAgain={() => s.begin("match")} onBack={s.leave} />}
