@@ -18,6 +18,10 @@ export interface CoachState {
   /** Measured note (bin folded), or null before measuring. */
   measuredNote: number | null;
   found: boolean | null;
+  /** You vs Quantum: the player checks notes, then quantum runs by itself. */
+  solving?: { checks: number; found: boolean; gaveUp: boolean };
+  /** Bot's steps, from the backend (matches with a bot). */
+  bot?: { algorithm: string; steps: number };
 }
 
 interface Hint {
@@ -39,6 +43,22 @@ function offPath(s: CoachState): { title: string; reason: string } {
 
 export function hintFor(s: CoachState): Hint {
   const chance = s.chance === null ? "" : ` Chance of measuring a note: ${pct(s.chance)}.`;
+  const botLine = s.bot ? ` The bot's ${s.bot.algorithm.toUpperCase()} took ${s.bot.steps.toLocaleString()} steps.` : "";
+
+  if (s.solving) {
+    const { checks, found, gaveUp } = s.solving;
+    const qs = `${checks} check${checks === 1 ? "" : "s"}`;
+    if (!found && !gaveUp)
+      return checks === 0
+        ? { kicker: "Your turn", title: "Find a note by ear", body: "Look at the waveform: a note k makes the wave repeat k times across the window. Type a note and press Check note. Each check is one step.", next: <>Tip: count the <b>big repeats</b> in the wave</> }
+        : { kicker: qs, title: "Not that one, keep going", body: `A classical search checks notes one by one. There are ${2 ** (s.n - 1) - 1} possible notes.`, next: <>Type another note, or press <b>Give up</b></> };
+    if (s.measuredNote === null) return { kicker: "Quantum's turn", title: found ? "You found one! Now quantum plays" : "Quantum's turn", body: `It runs all ${s.n} layers, the swap and a measurement on the simulator.` };
+    return {
+      kicker: "Revealed",
+      title: s.found ? `Quantum measured note ${s.measuredNote}` : `Quantum missed: note ${s.measuredNote}`,
+      body: `The tune's notes were ${list(s.notes)}. You used ${qs}${found ? "" : " and gave up"}.${botLine}`,
+    };
+  }
 
   if (s.measuredNote !== null) {
     const full = s.layers === s.n && s.swaps === 1;
@@ -46,9 +66,9 @@ export function hintFor(s: CoachState): Hint {
       kicker: "Measured",
       title: s.found ? `Found note ${s.measuredNote}` : `Note ${s.measuredNote} isn't in the tune`,
       body: s.found
-        ? `The tune's notes are ${list(s.notes)}. One measurement gives one note; a classical FFT gives the whole spectrum.`
+        ? `The tune's notes are ${list(s.notes)}. One measurement gives one note; a classical FFT gives the whole spectrum.${botLine}`
         : `The tune's notes are ${list(s.notes)}. ${full ? "The circuit was right; on a noisy device a reading can still go wrong." : s.layers < s.n ? `Only ${s.layers} of ${s.n} layers were done, so the frequencies were still blurred.` : s.swaps === 0 ? "Without the swap the bits come out reversed, so the peaks were on the wrong bins." : offPath(s).reason}`,
-      next: <>Press <b>Undo</b> to go back before measuring, or <b>Reset</b> to start over</>,
+      next: s.mode === "match" ? <>See <b>The race</b> for the winner</> : <>Press <b>Undo</b> to go back before measuring, or <b>Reset</b> to start over</>,
     };
   }
 

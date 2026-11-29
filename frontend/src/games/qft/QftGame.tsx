@@ -12,10 +12,12 @@ import Lamp from "../../shared/ui/Lamp";
 import Menu, { ICONS } from "../../shared/ui/Menu";
 import Stepper from "../../shared/ui/Stepper";
 import CoachCard from "./components/CoachCard";
+import GuessPanel from "./components/GuessPanel";
 import Layers from "./components/Layers";
+import Scoreboard from "./components/Scoreboard";
 import Spectrum from "./components/Spectrum";
 import Waveform from "./components/Waveform";
-import { canApply, correctOrder, foundNote, gatesSoFar, isMeasured, layersDone, measuredBin, noteChance, probabilities, progress, swapsDone, useQft, type QftOp } from "./store";
+import { canApply, correctOrder, foundNote, gatesSoFar, guessingOver, hasBot, isMeasured, layersDone, matchResult, measuredBin, noteChance, probabilities, progress, swapsDone, useQft, userFound, userSolves, type QftOp } from "./store";
 import { TUNES, fold } from "./tunes";
 
 const INTRO_STEPS: IntroStep[] = [
@@ -30,6 +32,8 @@ const HI = "rounded-r-md !border-gold-d bg-gold-l font-bold";
 
 const LABELS = { qft_layer: "Layer", swap: "Swap", measure: "Measure" };
 
+const NAMES = { user: "You", bot: "Bot", quantum: "Quantum" };
+
 const ACTIONS: { op: QftOp; key: string; label: string; sub: string }[] = [
   { op: "qft_layer", key: "1", label: "Next layer", sub: "H + phase gates" },
   { op: "swap", key: "2", label: "Swap", sub: "Fix the bit order" },
@@ -41,6 +45,7 @@ export default function QftGame() {
   const [helpOpen, setHelpOpen] = useState(false);
 
   const found = foundNote(s);
+  const done = matchResult(s) !== null; // a decided match can't be undone
 
   // Sound when a measurement comes back.
   useEffect(() => {
@@ -49,7 +54,7 @@ export default function QftGame() {
 
   // Keyboard: 1 / 2 / 3 run the steps, U undoes.
   useEffect(() => {
-    if (!s.mode || helpOpen) return;
+    if (!s.mode || helpOpen || done) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input, select, textarea")) return;
       const action = ACTIONS.find((a) => a.key === e.key);
@@ -58,7 +63,7 @@ export default function QftGame() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [s, helpOpen]);
+  }, [s, helpOpen, done]);
 
   if (!s.settings) {
     return (
@@ -88,7 +93,13 @@ export default function QftGame() {
   const perLayer = Array.isArray(meta.gates_per_layer) ? (meta.gates_per_layer as number[]) : null;
   const totalGates = typeof meta.total_gates === "number" ? meta.total_gates : null;
   const success = isMeasured(s) ? s.response?.success_rate : undefined;
-  const step = isMeasured(s) ? 3 : layers < n ? 0 : swaps === 0 ? 1 : 2;
+  const solving = userSolves(s); // You vs Quantum: the player checks notes, then quantum plays by itself
+  const guessing = solving && !guessingOver(s);
+  const withBot = hasBot(s);
+  const result = matchResult(s);
+  const scored = (who: "user" | "bot" | "quantum") => result?.results.find((r) => r.competitor === who) ?? null;
+  const classical = s.response?.classical ?? null;
+  const step = solving ? (guessing ? 0 : isMeasured(s) ? 2 : 1) : isMeasured(s) ? 3 : layers < n ? 0 : swaps === 0 ? 1 : 2;
 
   const act = (op: QftOp) => {
     sfx.click();
@@ -102,7 +113,7 @@ export default function QftGame() {
   return (
     <div className="theme-qft game-screen flex min-h-dvh flex-col lg:h-dvh lg:overflow-hidden">
       <Menu game="qft" title="Melody Detective" subtitle={`Quantum Fourier Transform · ${size} samples · ${n} qubits`} onBack={s.leave} onHelp={() => setHelpOpen(true)}>
-        <Stepper steps={["Layers", "Swap", "Measure"]} current={step} />
+        <Stepper steps={solving ? ["Your guesses", "Quantum's turn", "Measured"] : ["Layers", "Swap", "Measure"]} current={step} />
       </Menu>
 
       <section className="grid flex-1 gap-3 px-3 pt-3 pb-3 sm:px-4 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -113,7 +124,7 @@ export default function QftGame() {
               <div className="min-w-0">
                 <b className="block font-display text-[15px] font-semibold">{learn ? "Learn mode" : "Match"}</b>
                 <span className="block truncate text-[13px] text-glass-t">
-                  {showNotes ? `${s.tune?.name ?? "Tune"} · notes ${notes.join(", ")}` : "Tune hidden · find one of its notes"}
+                  {showNotes ? `${s.tune?.name ?? "Tune"} · notes ${notes.join(", ")}` : guessing ? "Tune hidden · check notes until you find one" : "Tune hidden · find one of its notes"}
                 </span>
               </div>
               <span className="flex-1" />
@@ -144,8 +155,17 @@ export default function QftGame() {
                   ))}
                 </div>
               )}
+              {solving && (
+                <GuessPanel
+                  maxNote={size / 2 - 1}
+                  guesses={s.guesses.map((note) => ({ note, hit: notes.includes(note) }))}
+                  open={guessing && s.response !== null && !s.loading}
+                  onGuess={s.guess}
+                  onGiveUp={s.giveUp}
+                />
+              )}
               <Waveform notes={notes} size={size} />
-              <Spectrum size={size} probabilities={probabilities(s)} notes={showNotes ? notes : null} measured={bin} hidden={!learn && bin === null} />
+              <Spectrum size={size} probabilities={probabilities(s)} notes={showNotes ? notes : null} measured={bin} hidden={solving && bin === null} />
               <Layers n={n} layers={layers} swaps={swaps} gatesPerLayer={perLayer} />
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 px-4 py-2 text-xs text-glass-t">
@@ -155,7 +175,7 @@ export default function QftGame() {
             </div>
           </div>
 
-          <div className="flex flex-none items-start justify-center gap-2 sm:gap-6">
+          <div className={`flex-none items-start justify-center gap-2 sm:gap-6 ${solving ? "hidden" : "flex"}`}>
             {ACTIONS.map((a) => (
               <div key={a.op} className="flex w-[78px] flex-col items-center gap-1.5 sm:w-[120px]">
                 <button className={`rb flex-col gap-0 ${hot === a.op ? "hot" : ""}`} disabled={!canApply(s, a.op) || s.loading} onClick={() => act(a.op)} aria-keyshortcuts={a.key}>
@@ -166,10 +186,10 @@ export default function QftGame() {
               </div>
             ))}
             <div className="flex flex-col gap-2 self-center">
-              <button className="btn h-9 px-3 text-sm" onClick={s.undo} disabled={s.ops.length === 0} aria-keyshortcuts="U">
+              <button className="btn h-9 px-3 text-sm" onClick={s.undo} disabled={s.ops.length === 0 || done} aria-keyshortcuts="U">
                 {ICONS.undo} Undo
               </button>
-              <button className="btn h-9 px-3 text-sm" onClick={s.reset} disabled={s.ops.length === 0}>
+              <button className="btn h-9 px-3 text-sm" onClick={s.reset} disabled={s.ops.length === 0 || done}>
                 {ICONS.reset} Reset
               </button>
             </div>
@@ -177,13 +197,45 @@ export default function QftGame() {
 
           <CircuitView
             tokens={s.ops.length ? [{ label: "Tune" }, ...toTokens(s.ops, LABELS, "measure")] : []}
-            empty="Tune loaded into the qubits"
+            empty={solving ? "quantum plays after your turn" : "Tune loaded into the qubits"}
             note={gates === null ? undefined : `${gates} gate${gates === 1 ? "" : "s"}`}
           />
         </div>
 
         <aside className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
-          <CoachCard mode={learn ? "learn" : "match"} n={n} layers={layers} swaps={swaps} progress={onPath} chance={chance} notes={notes} measuredNote={measuredNote} found={found} />
+          <CoachCard
+            mode={learn ? "learn" : "match"}
+            n={n}
+            layers={layers}
+            swaps={swaps}
+            progress={onPath}
+            chance={chance}
+            notes={notes}
+            measuredNote={measuredNote}
+            found={found}
+            solving={solving ? { checks: s.guesses.length, found: userFound(s), gaveUp: s.gaveUp } : undefined}
+            bot={withBot && classical && bin !== null ? { algorithm: s.classical, steps: classical.steps } : undefined}
+          />
+          {s.mode === "match" && (
+            <Scoreboard
+              user={solving ? { label: "You", steps: s.guesses.length, detail: "note checks", correct: guessing ? null : userFound(s) } : undefined}
+              bot={
+                withBot
+                  ? {
+                      label: "Bot",
+                      steps: classical?.steps ?? null,
+                      detail: `${s.classical.toUpperCase()} over all ${size} samples`,
+                      correct: scored("bot")?.correct ?? null,
+                      algorithm: s.classical,
+                      locked: s.ops.length > 0 || s.guesses.length > 0 || s.loading,
+                      onPick: s.setClassical,
+                    }
+                  : undefined
+              }
+              quantum={{ label: "Quantum", steps: scored("quantum")?.steps ?? gates, detail: "gates in the circuit", correct: scored("quantum")?.correct ?? null }}
+              winner={result ? (result.winner === null ? null : NAMES[result.winner]) : undefined}
+            />
+          )}
           <div className="card gap-1.5 p-4">
             <h3 className="m-0 text-base font-bold">The maths, live</h3>
             <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-1 [&_dd]:m-0 [&_dd]:border-l-3 [&_dd]:border-transparent [&_dd]:px-2 [&_dd]:py-px [&_dd]:font-math [&_dd]:text-[15px] [&_dt]:text-[12px] [&_dt]:text-ink-soft">

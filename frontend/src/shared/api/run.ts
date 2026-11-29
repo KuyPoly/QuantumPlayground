@@ -17,7 +17,10 @@ interface BaseRequest {
 export type GroverRequest = BaseRequest & { target: number };
 export type BvRequest = BaseRequest & { secret: string };
 /** A QFT tune: built-in notes, or 2^n voice samples (as an object or a plain array). */
-export type QftRequest = BaseRequest & { tune: { notes: number[] } | { samples: number[] } | number[] };
+export type QftRequest = BaseRequest & {
+  tune: { notes: number[] } | { samples: number[] } | number[];
+  classical_algorithm?: "dft" | "fft"; // which classical bot runs (backend default: dft)
+};
 
 /** Which request each game sends. */
 export interface RequestFor {

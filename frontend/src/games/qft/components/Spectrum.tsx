@@ -10,7 +10,7 @@ interface Props {
   /** Highlighted notes; null while the tune is hidden. */
   notes: number[] | null;
   measured: number | null;
-  /** A match before measuring: chances stay hidden, like on real hardware. */
+  /** You vs Quantum while guessing: the spectrum would give the notes away. */
   hidden: boolean;
 }
 
@@ -31,7 +31,7 @@ export default function Spectrum({ size, probabilities, notes, measured, hidden 
       <figure className="m-0 flex flex-col gap-1">
         {header}
         <p className={NOTE}>
-          {hidden ? "Chances hidden, like on real hardware. Build the full QFT, then measure." : "The qubits hold the wave over time. Apply a QFT layer to start turning it into frequencies."}
+          {hidden ? "Spectrum hidden while you guess: it would give the notes away." : "The qubits hold the wave over time. Apply a QFT layer to start turning it into frequencies."}
         </p>
       </figure>
     );

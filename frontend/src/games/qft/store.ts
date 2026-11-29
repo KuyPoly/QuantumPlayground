@@ -3,6 +3,7 @@
 
 import { create } from "zustand";
 import { createRunner, type RunResponse } from "../../shared/api/run";
+import { buildMatchResult, type MatchResult } from "../../shared/sim/match";
 import { createRng, randomInt } from "../../shared/sim/rng";
 import type { GameSettings } from "../../shared/types";
 import { TUNES, fold, type BuiltInTune } from "./tunes";
@@ -10,6 +11,8 @@ import { TUNES, fold, type BuiltInTune } from "./tunes";
 export type QftOp = "qft_layer" | "swap" | "measure";
 /** learn: the player picks and sees the tune · match: the tune's notes are hidden until the end. */
 export type Mode = "learn" | "match";
+/** The classical bot: DFT (N² steps) or FFT (N·log₂N steps), run by the backend. */
+export type Classical = "dft" | "fft";
 
 interface QftState {
   settings: GameSettings | null;
@@ -21,6 +24,12 @@ interface QftState {
   response: RunResponse | null;
   loading: boolean;
   error: string | null;
+  /** Which classical algorithm the bot uses. Kept between matches. */
+  classical: Classical;
+  /** You vs Quantum: the notes the player checked, in order. */
+  guesses: number[];
+  /** You vs Quantum: the player stopped guessing without finding a note. */
+  gaveUp: boolean;
 
   /** Setup screen done: show the intro. */
   configure: (settings: GameSettings) => void;
@@ -29,6 +38,12 @@ interface QftState {
   /** Learn mode only, before the first move. */
   pickTune: (id: string) => void;
   apply: (op: QftOp) => void;
+  /** Pick the bot's algorithm; only before play starts. */
+  setClassical: (classical: Classical) => void;
+  /** You vs Quantum: check one note. Finding one starts quantum's turn. */
+  guess: (note: number) => void;
+  /** You vs Quantum: stop guessing; quantum takes its turn. */
+  giveUp: () => void;
   undo: () => void;
   reset: () => void;
   /** Send the current op list again (e.g. after starting the backend). */
@@ -39,16 +54,16 @@ interface QftState {
 
 const run = createRunner("qft");
 const rng = createRng();
-const IDLE = { mode: null, tune: null, ops: [], okOps: [], response: null, loading: false, error: null };
+const IDLE = { mode: null, tune: null, ops: [], okOps: [], response: null, loading: false, error: null, guesses: [], gaveUp: false };
 
 export const useQft = create<QftState>()((set, get) => {
   /** Send the current op list; keeps the last good response while a new one loads. */
   async function sync() {
-    const { settings, tune, ops } = get();
+    const { settings, tune, ops, classical } = get();
     if (!settings || !tune) return;
     set({ loading: true, error: null });
     try {
-      const response = await run({ n_qubits: settings.qubits, ops, tune: { notes: tune.notes }, noise: settings.noise });
+      const response = await run({ n_qubits: settings.qubits, ops, tune: { notes: tune.notes }, noise: settings.noise, classical_algorithm: classical });
       if (!response) return; // an older request: ignore it
       set({ response, okOps: ops, loading: false });
     } catch (error) {
@@ -64,6 +79,7 @@ export const useQft = create<QftState>()((set, get) => {
 
   return {
     settings: null,
+    classical: "fft",
     ...IDLE,
 
     configure: (settings) => set({ settings, ...IDLE }),
@@ -83,17 +99,40 @@ export const useQft = create<QftState>()((set, get) => {
       void sync();
     },
 
+    // In You vs Quantum the player can't edit quantum's circuit: it runs by itself.
     apply: (op) => {
-      if (canApply(get(), op)) setOps([...get().ops, op]);
+      if (!userSolves(get()) && canApply(get(), op)) setOps([...get().ops, op]);
+    },
+
+    setClassical: (classical) => {
+      const s = get();
+      if (classical === s.classical || s.ops.length > 0 || s.guesses.length > 0) return; // fixed once play starts
+      set({ classical });
+      void sync();
+    },
+
+    guess: (note) => {
+      const s = get();
+      if (!userSolves(s) || !s.tune || !s.response || guessingOver(s) || !Number.isInteger(note) || s.guesses.includes(note)) return;
+      if (note < 1 || note >= 2 ** (s.settings!.qubits - 1)) return; // notes are 1 … N/2 − 1
+      set({ guesses: [...s.guesses, note] });
+      if (userFound(get())) setOps(correctOrder(s.settings!.qubits)); // quantum's turn
+    },
+
+    giveUp: () => {
+      const s = get();
+      if (!userSolves(s) || !s.response || guessingOver(s)) return;
+      set({ gaveUp: true });
+      setOps(correctOrder(s.settings!.qubits));
     },
 
     undo: () => {
       const { ops } = get();
-      if (ops.length > 0) setOps(ops.slice(0, -1));
+      if (ops.length > 0 && !userSolves(get())) setOps(ops.slice(0, -1));
     },
 
     reset: () => {
-      if (get().ops.length > 0) setOps([]);
+      if (get().ops.length > 0 && !userSolves(get())) setOps([]);
     },
 
     retry: () => void sync(),
@@ -160,6 +199,30 @@ export function noteChance(s: View): number | null {
   if (!s.tune || !s.settings || p.length === 0) return null;
   const size = 2 ** s.settings.qubits;
   return p.reduce((sum, prob, bin) => (s.tune!.notes.includes(fold(bin, size)) ? sum + prob : sum), 0);
+}
+
+// ---------- Matches ----------
+
+/**
+ * True when the player solves it classically (You vs Quantum, You vs Bot vs Quantum): they check notes,
+ * then the quantum circuit runs by itself. In Bot vs Quantum the player drives the circuit.
+ */
+export const userSolves = (s: Pick<QftState, "mode" | "settings">) => s.mode === "match" && s.settings !== null && s.settings.match !== "bot-quantum";
+
+/** True when this match has a classical bot. */
+export const hasBot = (s: Pick<QftState, "mode" | "settings">) => s.mode === "match" && s.settings !== null && s.settings.match !== "user-quantum";
+
+/** True once one of the player's guesses is a note of the tune. */
+export const userFound = (s: Pick<QftState, "guesses" | "tune">) => s.tune !== null && s.guesses.some((k) => s.tune!.notes.includes(k));
+
+/** The player's turn is over: they found a note or gave up. */
+export const guessingOver = (s: Pick<QftState, "guesses" | "tune" | "gaveUp">) => userFound(s) || s.gaveUp;
+
+/** The finished match, or null while it's still being played. The winner rule lives in match.ts. */
+export function matchResult(s: Pick<QftState, "mode" | "settings" | "ops" | "response" | "guesses" | "tune">): MatchResult | null {
+  if (s.mode !== "match" || !s.settings || !s.response || measuredBin(s) === null) return null;
+  const user = userSolves(s) ? { steps: s.guesses.length, correct: userFound(s) } : undefined;
+  return buildMatchResult({ game: "qft", match: s.settings.match, qubits: s.settings.qubits, response: s.response, user });
 }
 
 /** Gates in the player's circuit so far: each layer's gates (from the backend's meta) + ⌊n/2⌋ per swap. */

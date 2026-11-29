@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunResponse } from "../../shared/api/run";
 import { DEFAULT_SETTINGS } from "../../shared/types";
 import { hintFor } from "./components/CoachCard";
-import { canApply, correctOrder, foundNote, gatesSoFar, measuredBin, noteChance, probabilities, progress, useQft } from "./store";
+import { canApply, correctOrder, foundNote, gatesSoFar, matchResult, measuredBin, noteChance, probabilities, progress, useQft } from "./store";
 import { TUNES, fold, waveform } from "./tunes";
 
 // The backend isn't called: run() is a mock that answers with a response shaped like the real one.
@@ -12,7 +12,7 @@ vi.mock("../../shared/api/run", () => ({ createRunner: () => run }));
 const N = 128;
 let answerBin = 0;
 
-function fakeResponse(body: { ops: string[]; tune: { notes: number[] } }): RunResponse {
+function fakeResponse(body: { ops: string[]; tune: { notes: number[] }; classical_algorithm?: string }): RunResponse {
   const note = body.tune.notes[0];
   const probs = Array.from({ length: N }, (_, i) => (i === note || i === N - note ? 0.5 : 0));
   const measured = body.ops.includes("measure");
@@ -22,9 +22,9 @@ function fakeResponse(body: { ops: string[]; tune: { notes: number[] } }): RunRe
     final: { ideal: measured ? { probabilities: probs, counts: {} } : null, noisy: null },
     success_rate: { ideal: 1, noisy: null },
     answer: measured ? answerBin.toString(2).padStart(7, "0") : null,
-    classical: null,
+    classical: { answer: String(note), steps: body.classical_algorithm === "dft" ? 16384 : 896 },
     noise: { profile: "ideal", channels: [], parameters: {} },
-    circuit: { depth: 0, gate_counts: {}, num_qubits: 7, diagram: null },
+    circuit: { depth: 0, gate_counts: measured ? { h: 7, cp: 21, swap: 3 } : {}, num_qubits: 7, diagram: null },
     meta: { n_layers: 7, max_ops: 9, gates_per_layer: [7, 6, 5, 4, 3, 2, 1], total_gates: 38 },
   };
 }
@@ -37,7 +37,8 @@ beforeEach(() => {
   answerBin = 0;
   run.mockReset();
   run.mockImplementation(async (body) => fakeResponse(body));
-  q().configure(DEFAULT_SETTINGS); // 7 qubits
+  useQft.setState({ classical: "fft" }); // the bot choice is kept between matches, so reset it
+  q().configure(DEFAULT_SETTINGS); // 7 qubits, Bot vs Quantum
 });
 
 describe("tunes", () => {
@@ -144,6 +145,78 @@ describe("QFT store", () => {
   });
 });
 
+describe("Bot vs Quantum", () => {
+  it("the bot uses FFT by default; DFT can be picked only before play starts", async () => {
+    q().begin("match");
+    expect(lastBody().classical_algorithm).toBe("fft");
+    await flush();
+    q().setClassical("dft");
+    expect(lastBody().classical_algorithm).toBe("dft");
+    await flush();
+    expect(q().response?.classical?.steps).toBe(16384);
+    q().apply("qft_layer");
+    q().setClassical("fft"); // ignored: play has started
+    expect(q().classical).toBe("dft");
+  });
+
+  it("measuring decides the race: 31 gates beat 896 FFT steps", async () => {
+    q().begin("match");
+    await flush();
+    answerBin = q().tune!.notes[0];
+    for (const op of correctOrder(7)) q().apply(op);
+    await flush();
+    const result = matchResult(q());
+    expect(result?.results).toEqual([
+      { competitor: "bot", steps: 896, correct: true },
+      { competitor: "quantum", steps: 31, correct: true },
+    ]);
+    expect(result?.winner).toBe("quantum");
+  });
+});
+
+describe("You vs Quantum", () => {
+  beforeEach(async () => {
+    q().configure({ ...DEFAULT_SETTINGS, match: "user-quantum" });
+    q().begin("match");
+    await flush();
+  });
+  const miss = () => [...Array(63).keys()].map((i) => i + 1).find((k) => !q().tune!.notes.includes(k))!;
+
+  it("the player can't drive the circuit; quantum waits for the guesses", () => {
+    q().apply("qft_layer");
+    expect(q().ops).toEqual([]);
+  });
+
+  it("each check is a step; finding a note starts quantum's full circuit", async () => {
+    const wrong = miss();
+    q().guess(wrong);
+    q().guess(wrong); // a repeat doesn't count
+    q().guess(0); // out of range
+    q().guess(64); // out of range at n = 7 (notes are 1 … 63)
+    expect(q().guesses).toEqual([wrong]);
+    expect(q().ops).toEqual([]);
+
+    const right = q().tune!.notes[0];
+    q().guess(right);
+    expect(lastBody().ops).toEqual(correctOrder(7));
+    answerBin = right;
+    await flush();
+    q().guess(miss()); // ignored: the player's turn is over
+    expect(matchResult(q())?.results[0]).toEqual({ competitor: "user", steps: 2, correct: true });
+  });
+
+  it("giving up hands the turn to quantum and the player is not correct", async () => {
+    q().guess(miss());
+    q().giveUp();
+    expect(lastBody().ops).toEqual(correctOrder(7));
+    answerBin = q().tune!.notes[0];
+    await flush();
+    const result = matchResult(q());
+    expect(result?.results[0]).toEqual({ competitor: "user", steps: 1, correct: false });
+    expect(result?.winner).toBe("quantum");
+  });
+});
+
 describe("Coach hints", () => {
   const base = { mode: "learn" as const, n: 7, layers: 0, swaps: 0, progress: 0, chance: null, notes: [3], measuredNote: null, found: null };
 
@@ -157,5 +230,14 @@ describe("Coach hints", () => {
   it("explains wrong orders", () => {
     expect(hintFor({ ...base, layers: 2, swaps: 1, progress: null }).title).toBe("Swapped too early");
     expect(hintFor({ ...base, layers: 3, measuredNote: 20, found: false }).body).toMatch(/Only 3 of 7 layers/);
+  });
+
+  it("guides the player's guessing turn, then reveals the notes", () => {
+    const match = { ...base, mode: "match" as const };
+    expect(hintFor({ ...match, solving: { checks: 0, found: false, gaveUp: false } }).title).toBe("Find a note by ear");
+    expect(hintFor({ ...match, solving: { checks: 2, found: true, gaveUp: false } }).kicker).toBe("Quantum's turn");
+    const done = hintFor({ ...match, layers: 7, swaps: 1, measuredNote: 3, found: true, solving: { checks: 2, found: true, gaveUp: false }, bot: { algorithm: "fft", steps: 896 } });
+    expect(done.body).toMatch(/notes were 3/);
+    expect(done.body).toMatch(/FFT took 896 steps/);
   });
 });
