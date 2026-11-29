@@ -23,4 +23,5 @@ dist-ssr/
 # Test output
 frontend/test-results/
 frontend/playwright-report/
-frontend/e2e/screenshots/
+frontend/e2e/
+frontend/playwright.config.ts

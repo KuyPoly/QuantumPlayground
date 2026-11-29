@@ -65,7 +65,7 @@ export default function Intro({ title, sub, steps, goal, rule, onStart, onLearn,
                 </span>
               </div>
               <p className="m-0 mt-1 text-[14px]">{s.does}</p>
-              <p className="m-0 rounded-lg bg-chip px-2.5 py-1.5 text-[13px] text-ink"><b className="font-display font-semibold">You learn:</b> {s.learn}</p>
+              <p className="m-0 mt-auto rounded-lg bg-chip px-2.5 py-1.5 text-[13px] text-ink"><b className="font-display font-semibold">You learn:</b> {s.learn}</p>
             </li>
           ))}
         </ol>

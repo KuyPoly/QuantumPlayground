@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunResponse } from "../../shared/api/run";
 import { DEFAULT_SETTINGS } from "../../shared/types";
-import { canApply, matchResult, measuredCode, parity, probabilities, progress, queries, secretChance, useBv } from "./store";
+import { botQuestions, canApply, matchResult, measuredCode, parity, probabilities, progress, queries, secretChance, useBv } from "./store";
 import { useResults } from "../../shared/store/results";
 
 // The backend isn't called: run() is a mock that answers with a response shaped like the real one.
@@ -214,6 +214,28 @@ describe("BV matches", () => {
     useBv.getState().submitGuess(useBv.getState().secret!);
     await flush();
     expect(matchResult(useBv.getState())!.results.map((r) => r.competitor)).toEqual(["user", "bot", "quantum"]);
+  });
+
+  it("You vs Bot vs Quantum: the bot asks one bit after each of your questions, n at most", async () => {
+    play("user-bot-quantum");
+    await flush();
+    const secret = useBv.getState().secret!;
+    expect(botQuestions(useBv.getState())).toEqual([]);
+    useBv.getState().ask("1111111");
+    useBv.getState().ask("0000001");
+    expect(botQuestions(useBv.getState())).toEqual([
+      { query: "1000000", answer: Number(secret[0]) },
+      { query: "0100000", answer: Number(secret[1]) },
+    ]);
+    for (let i = 0; i < 8; i++) useBv.getState().ask("0000001");
+    expect(botQuestions(useBv.getState()).map((q) => q.answer).join("")).toBe(secret); // done after 7
+  });
+
+  it("the bot only plays in the three-way match", async () => {
+    play("user-quantum");
+    await flush();
+    useBv.getState().ask("1000000");
+    expect(botQuestions(useBv.getState())).toEqual([]);
   });
 
   it("learn mode never produces a match result", async () => {

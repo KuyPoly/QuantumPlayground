@@ -195,6 +195,19 @@ export function parity(secret: string, query: string): 0 | 1 {
  */
 export const userSolves = (s: Pick<BvState, "mode" | "settings">) => s.mode === "match" && s.settings !== null && s.settings.match !== "bot-quantum";
 
+/**
+ * You vs Bot vs Quantum: the bot asks one question after each of yours. It checks one bit at a time,
+ * left to right (the backend's classical solver, so its steps match `classical.steps`), and stops after n.
+ */
+export function botQuestions(s: Pick<BvState, "mode" | "settings" | "secret" | "questions">): Question[] {
+  if (!userSolves(s) || s.settings?.match !== "user-bot-quantum" || s.secret === null) return [];
+  const n = s.secret.length;
+  return Array.from({ length: Math.min(s.questions.length, n) }, (_, i) => {
+    const query = "0".repeat(i) + "1" + "0".repeat(n - i - 1);
+    return { query, answer: parity(s.secret!, query) };
+  });
+}
+
 /** The finished match, or null while it's still being played. The winner rule lives in match.ts. */
 export function matchResult(s: Pick<BvState, "mode" | "settings" | "ops" | "response" | "secret" | "questions" | "guess">): MatchResult | null {
   if (s.mode !== "match" || !s.settings || !s.response || measuredCode(s) === null) return null;

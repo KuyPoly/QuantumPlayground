@@ -2,14 +2,15 @@
 // End-of-game screen: who won, each competitor's steps and answer, and quantum's success rate.
 // It only displays a MatchResult; match.ts (D-3) already decided everything.
 
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import type { Competitor, MatchResult } from "../sim/match";
 import { pct } from "./format";
-import Parrot from "./Parrot";
+import { ART, RIBBONS } from "./art";
+import { ICONS as UI } from "./Menu";
 import { NOISE_CHANNELS, NOISE_PROFILES } from "../types";
 
 const NAMES: Record<Competitor, string> = { user: "You", bot: "Classical bot", quantum: "Quantum" };
-const ICONS: Record<Competitor, string> = { user: "🧑", bot: "🤖", quantum: "⚛️" };
+const ICONS: Record<Competitor, ReactNode> = { user: UI.user, bot: UI.bot, quantum: UI.atom };
 
 /** The big title and the one-line reason under it. Pure function, so it's easy to test. */
 export function headline(result: MatchResult): { title: string; reason: string } {
@@ -20,7 +21,7 @@ export function headline(result: MatchResult): { title: string; reason: string }
     return { title: "Nobody found the answer", reason: "Every competitor got it wrong this time." };
   }
 
-  const title = winner === "user" ? "You win! 🎉" : `${NAMES[winner]} wins!`;
+  const title = winner === "user" ? "You win!" : `${NAMES[winner]} wins!`;
 
   if (winner !== "quantum" && quantum && !quantum.correct) {
     return { title, reason: "Quantum measured the wrong answer too often (success rate under 50%)." };
@@ -86,13 +87,28 @@ export default function ResultModal({ result, onPlayAgain, onBack }: Props) {
         aria-modal="true"
         aria-labelledby="result-title"
       >
-        {/* 1. Who won and why, announced by the parrot */}
-        <div className="flex items-center gap-3">
-          <Parrot className="w-16" />
-          <div>
-            <h2 id="result-title" className="m-0 font-display text-[28px] leading-tight font-bold">
-              {title}
-            </h2>
+        {/* 1. Who won and why, centred; the title sits on a ribbon in the winner's colour */}
+        <div className="text-center">
+          <div className="min-w-0">
+            {result.winner ? (
+              <div
+                className="mx-auto grid h-24 w-full max-w-[380px] place-items-center bg-contain bg-center bg-no-repeat px-14 pb-7"
+                // The green ribbon is short, so it stretches to fit the title; the others keep their shape.
+                // pb-7: the band's middle is ~35% down the image (tails hang below), so lift the text onto it.
+                style={{
+                  backgroundImage: `url(${RIBBONS[result.winner]})`,
+                  backgroundSize: result.winner === "user" ? "100% 100%" : "contain",
+                }}
+              >
+                <h2 id="result-title" className="m-0 text-center font-display text-2xl leading-tight font-bold text-white [text-shadow:0_2px_0_rgb(60_35_10/0.55)]">
+                  {title}
+                </h2>
+              </div>
+            ) : (
+              <h2 id="result-title" className="m-0 font-display text-[28px] leading-tight font-bold">
+                {title}
+              </h2>
+            )}
             <p className="m-0 text-ink-soft">{reason}</p>
           </div>
         </div>
@@ -106,13 +122,16 @@ export default function ResultModal({ result, onPlayAgain, onBack }: Props) {
                 key={r.competitor}
                 className={`rounded-xl border-2 p-3 ${won ? "border-gold-d bg-gold-l" : "border-opt-line bg-opt"}`}
               >
-                <p className="m-0 font-display font-bold">
-                  {ICONS[r.competitor]} {NAMES[r.competitor]} {won && "🏆"}
+                <p className="m-0 flex items-center gap-1.5 font-display font-bold">
+                  <span className="grid size-6 flex-none place-items-center rounded-full bg-wood text-ink [&_svg]:size-4">{ICONS[r.competitor]}</span>
+                  {NAMES[r.competitor]}
+                  {won && <img src={ART.trophy} alt="Winner" className="-my-1 ml-auto size-6 object-contain" />}
                 </p>
                 <p className="m-0 font-mono text-2xl font-bold">{r.steps}</p>
                 <p className="m-0 text-sm text-ink-soft">steps</p>
-                <p className={`m-0 mt-1 text-sm font-semibold ${r.correct ? "text-ok" : "text-bad"}`}>
-                  {r.correct ? "✅ correct" : "❌ wrong"}
+                <p className={`m-0 mt-1 flex items-center gap-1 text-sm font-semibold [&_svg]:size-4 ${r.correct ? "text-ok" : "text-bad"}`}>
+                  {r.correct ? UI.check : UI.cross}
+                  {r.correct ? "correct" : "wrong"}
                 </p>
               </div>
             );
@@ -148,12 +167,14 @@ export default function ResultModal({ result, onPlayAgain, onBack }: Props) {
           )}
         </div>
 
-        {/* 4. Buttons */}
-        <div className="flex justify-end gap-3">
-          <button className="btn ghost" onClick={onBack}>
+        {/* 4. Buttons: picture buttons with their label underneath */}
+        <div className="flex justify-end gap-4">
+          <button className="flex flex-col items-center gap-1 rounded-xl border-0 bg-transparent p-1 font-display text-sm font-semibold text-ink transition-transform duration-100 ease-out active:translate-y-0.5" onClick={onBack}>
+            <img src={ART.buttonHome} alt="" className="h-11 w-auto" draggable={false} />
             Back to setup
           </button>
-          <button className="btn pri" onClick={onPlayAgain} autoFocus>
+          <button className="flex flex-col items-center gap-1 rounded-xl border-0 bg-transparent p-1 font-display text-sm font-semibold text-ink transition-transform duration-100 ease-out active:translate-y-0.5" onClick={onPlayAgain} autoFocus>
+            <img src={ART.buttonRestart} alt="" className="h-11 w-auto" draggable={false} />
             Play again
           </button>
         </div>

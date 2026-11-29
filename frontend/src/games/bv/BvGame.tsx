@@ -17,7 +17,7 @@ import CoachCard from "./components/CoachCard";
 import ProbChart from "./components/ProbChart";
 import QuestionPanel from "./components/QuestionPanel";
 import { explain } from "./explain";
-import { CORRECT_ORDER, canApply, isMeasured, measuredCode, probabilities, progress, queries, secretChance, useBv, userSolves, matchResult, type BvOp } from "./store";
+import { botQuestions, CORRECT_ORDER, canApply, isMeasured, measuredCode, probabilities, progress, queries, secretChance, useBv, userSolves, matchResult, type BvOp } from "./store";
 
 const INTRO_STEPS: IntroStep[] = [
   { key: "1", name: "H all", gate: "Hadamard on every input qubit", does: "Spreads the state over every possible code at once.", learn: "One question can now check all codes together." },
@@ -87,6 +87,7 @@ export default function BvGame() {
   const asked = queries(s);
   const solving = userSolves(s); // You vs Quantum: the player asks questions, quantum runs by itself
   const asking = solving && s.guess === null;
+  const threeWay = solving && s.settings.match === "user-bot-quantum";
   const flip = (i: number) => s.secret && s.setSecret(s.secret.slice(0, i) + (s.secret[i] === "1" ? "0" : "1") + s.secret.slice(i + 1));
 
   const act = (op: BvOp) => {
@@ -102,7 +103,7 @@ export default function BvGame() {
     <div className="theme-bv game-screen flex min-h-dvh flex-col lg:h-dvh lg:overflow-hidden">
       <Menu game="bv" title="Secret Code" subtitle={`Bernstein–Vazirani · ${n}-bit code · ${n} qubits + 1 helper`} onBack={s.leave} onHelp={() => setHelpOpen(true)}>
         {solving ? (
-          <Stepper steps={["Ask", "Guess", "Quantum's turn"]} current={s.guess === null ? (s.questions.length ? 1 : 0) : measured === null ? 2 : 3} />
+          <Stepper steps={[threeWay ? "Take turns" : "Ask", "Guess", "Quantum's turn"]} current={s.guess === null ? (s.questions.length ? 1 : 0) : measured === null ? 2 : 3} />
         ) : (
           <Stepper steps={["H all", "Oracle", "H again", "Measure"]} current={onPath ?? -1} />
         )}
@@ -147,7 +148,7 @@ export default function BvGame() {
             <div className="flex flex-col justify-center-safe gap-6 overflow-y-auto bg-glass-2 px-3 py-6 sm:px-6 lg:min-h-0 lg:flex-1">
               <CodeLock n={n} secret={showSecret ? s.secret : null} measured={measured} onFlip={learn && s.ops.length === 0 ? flip : undefined} />
               {asking ? (
-                <QuestionPanel n={n} questions={s.questions} onAsk={s.ask} onGuess={s.submitGuess} />
+                <QuestionPanel n={n} questions={s.questions} onAsk={s.ask} onGuess={s.submitGuess} bot={threeWay ? botQuestions(s) : undefined} />
               ) : (
                 <ProbChart n={n} probabilities={probabilities(s)} secret={showSecret ? s.secret : null} hidden={!learn && measured === null} />
               )}
