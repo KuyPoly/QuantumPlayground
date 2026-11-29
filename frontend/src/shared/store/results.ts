@@ -12,6 +12,8 @@ export interface SavedResult {
   noise: NoiseProfile;
   /** Steps used by each competitor that took part. */
   steps: { user?: number; bot?: number; quantum?: number };
+  /** Quantum's correct shots ÷ shots. Missing on results saved before it was added. */
+  successRate?: { ideal: number; noisy: number | null };
   at: number;
 }
 
@@ -27,7 +29,7 @@ export const useResults = create<ResultsState>()(
       results: [],
       save: (match, noise) => {
         const steps = Object.fromEntries(match.results.map((r) => [r.competitor, r.steps]));
-        const saved = { game: match.game, match: match.match, qubits: match.qubits, noise, steps, at: Date.now() };
+        const saved = { game: match.game, match: match.match, qubits: match.qubits, noise, steps, successRate: match.successRate, at: Date.now() };
         set((s) => ({ results: [...s.results, saved] }));
       },
     }),
