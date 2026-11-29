@@ -10,6 +10,7 @@ import GameSetup from "../../shared/ui/GameSetup";
 import Intro, { type IntroStep } from "../../shared/ui/Intro";
 import Lamp from "../../shared/ui/Lamp";
 import Menu, { ICONS } from "../../shared/ui/Menu";
+import ResultModal from "../../shared/ui/ResultModal";
 import Stepper from "../../shared/ui/Stepper";
 import CoachCard from "./components/CoachCard";
 import GuessPanel from "./components/GuessPanel";
@@ -43,9 +44,13 @@ const ACTIONS: { op: QftOp; key: string; label: string; sub: string }[] = [
 export default function QftGame() {
   const s = useQft();
   const [helpOpen, setHelpOpen] = useState(false);
+  const [resultOpen, setResultOpen] = useState(false); // the player opens it after looking at the spectrum
 
   const found = foundNote(s);
   const done = matchResult(s) !== null; // a decided match can't be undone
+
+  // Close the results pop-up when a match starts or ends (the store saves the result).
+  useEffect(() => setResultOpen(false), [done]);
 
   // Sound when a measurement comes back.
   useEffect(() => {
@@ -128,6 +133,11 @@ export default function QftGame() {
                 </span>
               </div>
               <span className="flex-1" />
+              {done && (
+                <button className="btn pri h-9 px-3 text-sm motion-safe:animate-pop" onClick={() => setResultOpen(true)}>
+                  See results
+                </button>
+              )}
               {s.loading && <span className="hidden text-xs text-glass-t motion-safe:animate-pulse sm:inline">Running on the simulator…</span>}
               {chance !== null && (
                 <div className="lcd text-right">
@@ -267,6 +277,8 @@ export default function QftGame() {
           </div>
         </aside>
       </section>
+
+      {result && resultOpen && <ResultModal result={result} onPlayAgain={() => s.begin("match")} onBack={s.leave} />}
 
       {(s.mode === null || helpOpen) && (
         <Intro

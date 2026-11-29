@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { createRunner, type RunResponse } from "../../shared/api/run";
 import { buildMatchResult, type MatchResult } from "../../shared/sim/match";
 import { createRng, randomInt } from "../../shared/sim/rng";
+import { useResults } from "../../shared/store/results";
 import type { GameSettings } from "../../shared/types";
 import { TUNES, fold, type BuiltInTune } from "./tunes";
 
@@ -65,7 +66,11 @@ export const useQft = create<QftState>()((set, get) => {
     try {
       const response = await run({ n_qubits: settings.qubits, ops, tune: { notes: tune.notes }, noise: settings.noise, classical_algorithm: classical });
       if (!response) return; // an older request: ignore it
+      const wasDecided = matchResult(get()) !== null;
       set({ response, okOps: ops, loading: false });
+      // Save only when this answer decides the match, so a repeat request (retry) can't save it twice.
+      const result = matchResult(get());
+      if (result && !wasDecided) useResults.getState().save(result, settings.noise.profile);
     } catch (error) {
       // Undo the click that failed, so the screen matches the last real result.
       set({ ops: get().okOps, loading: false, error: error instanceof Error ? error.message : String(error) });
@@ -126,13 +131,14 @@ export const useQft = create<QftState>()((set, get) => {
       setOps(correctOrder(s.settings!.qubits));
     },
 
+    // A decided match is final (it's already saved), so undo and reset stop working.
     undo: () => {
       const { ops } = get();
-      if (ops.length > 0 && !userSolves(get())) setOps(ops.slice(0, -1));
+      if (ops.length > 0 && !userSolves(get()) && !matchResult(get())) setOps(ops.slice(0, -1));
     },
 
     reset: () => {
-      if (get().ops.length > 0 && !userSolves(get())) setOps([]);
+      if (get().ops.length > 0 && !userSolves(get()) && !matchResult(get())) setOps([]);
     },
 
     retry: () => void sync(),

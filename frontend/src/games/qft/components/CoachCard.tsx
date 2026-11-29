@@ -57,6 +57,7 @@ export function hintFor(s: CoachState): Hint {
       kicker: "Revealed",
       title: s.found ? `Quantum measured note ${s.measuredNote}` : `Quantum missed: note ${s.measuredNote}`,
       body: `The tune's notes were ${list(s.notes)}. You used ${qs}${found ? "" : " and gave up"}.${botLine}`,
+      next: <>Press <b>See results</b> to compare</>,
     };
   }
 
@@ -68,7 +69,7 @@ export function hintFor(s: CoachState): Hint {
       body: s.found
         ? `The tune's notes are ${list(s.notes)}. One measurement gives one note; a classical FFT gives the whole spectrum.${botLine}`
         : `The tune's notes are ${list(s.notes)}. ${full ? "The circuit was right; on a noisy device a reading can still go wrong." : s.layers < s.n ? `Only ${s.layers} of ${s.n} layers were done, so the frequencies were still blurred.` : s.swaps === 0 ? "Without the swap the bits come out reversed, so the peaks were on the wrong bins." : offPath(s).reason}`,
-      next: s.mode === "match" ? <>See <b>The race</b> for the winner</> : <>Press <b>Undo</b> to go back before measuring, or <b>Reset</b> to start over</>,
+      next: s.mode === "match" ? <>Press <b>See results</b> to compare</> : <>Press <b>Undo</b> to go back before measuring, or <b>Reset</b> to start over</>,
     };
   }
 

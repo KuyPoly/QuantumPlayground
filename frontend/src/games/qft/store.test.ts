@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunResponse } from "../../shared/api/run";
+import { useResults } from "../../shared/store/results";
 import { DEFAULT_SETTINGS } from "../../shared/types";
 import { hintFor } from "./components/CoachCard";
 import { canApply, correctOrder, foundNote, gatesSoFar, matchResult, measuredBin, noteChance, probabilities, progress, useQft } from "./store";
@@ -38,6 +39,7 @@ beforeEach(() => {
   run.mockReset();
   run.mockImplementation(async (body) => fakeResponse(body));
   useQft.setState({ classical: "fft" }); // the bot choice is kept between matches, so reset it
+  useResults.setState({ results: [] });
   q().configure(DEFAULT_SETTINGS); // 7 qubits, Bot vs Quantum
 });
 
@@ -214,6 +216,55 @@ describe("You vs Quantum", () => {
     const result = matchResult(q());
     expect(result?.results[0]).toEqual({ competitor: "user", steps: 1, correct: false });
     expect(result?.winner).toBe("quantum");
+  });
+});
+
+describe("Saving results (S-5)", () => {
+  const finish = async () => {
+    answerBin = q().tune!.notes[0];
+    for (const op of correctOrder(7)) q().apply(op);
+    await flush();
+  };
+
+  it("a finished match is saved once, with every competitor's steps", async () => {
+    q().begin("match");
+    await flush();
+    await finish();
+    q().retry(); // the same answer again must not save a second result
+    await flush();
+    expect(useResults.getState().results).toHaveLength(1);
+    expect(useResults.getState().results[0]).toMatchObject({ game: "qft", match: "bot-quantum", qubits: 7, noise: "ideal", steps: { bot: 896, quantum: 31 } });
+  });
+
+  it("learn mode is not a match: nothing is saved", async () => {
+    q().begin("learn");
+    await flush();
+    await finish();
+    expect(useResults.getState().results).toEqual([]);
+  });
+
+  it("You vs Quantum saves the player's checks", async () => {
+    q().configure({ ...DEFAULT_SETTINGS, match: "user-quantum" });
+    q().begin("match");
+    await flush();
+    answerBin = q().tune!.notes[0];
+    q().guess(q().tune!.notes[0]);
+    await flush();
+    expect(useResults.getState().results).toMatchObject([{ match: "user-quantum", steps: { user: 1, quantum: 31 } }]);
+  });
+
+  it("a decided match can't be undone, and Play again starts a fresh one", async () => {
+    q().begin("match");
+    await flush();
+    await finish();
+    q().undo();
+    q().reset();
+    expect(q().ops).toEqual(correctOrder(7));
+
+    q().begin("match"); // Play again
+    expect(q().ops).toEqual([]);
+    expect(q().guesses).toEqual([]);
+    expect(matchResult(q())).toBeNull();
   });
 });
 
