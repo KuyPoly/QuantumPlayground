@@ -1,22 +1,237 @@
-// Melody Detective: setup screen, then the game. The game screen is not built yet.
+// Melody Detective: setup → intro (Learn / Start match) → play. Every button sends the full op list to the
+// backend (the QFT runs on Qiskit Aer) and the spectrum shows the returned probabilities.
 
-import { useState } from "react";
-import ComingSoon from "../../shared/ui/ComingSoon";
+import { useEffect, useState } from "react";
+import { toTokens } from "../../shared/sim/circuit";
+import { sfx } from "../../shared/ui/audio";
+import CircuitView from "../../shared/ui/CircuitView";
+import { pct } from "../../shared/ui/format";
 import GameSetup from "../../shared/ui/GameSetup";
-import type { GameSettings } from "../../shared/types";
+import Intro, { type IntroStep } from "../../shared/ui/Intro";
+import Lamp from "../../shared/ui/Lamp";
+import Menu, { ICONS } from "../../shared/ui/Menu";
+import Stepper from "../../shared/ui/Stepper";
+import CoachCard from "./components/CoachCard";
+import Layers from "./components/Layers";
+import Spectrum from "./components/Spectrum";
+import Waveform from "./components/Waveform";
+import { canApply, correctOrder, foundNote, gatesSoFar, isMeasured, layersDone, measuredBin, noteChance, probabilities, progress, swapsDone, useQft, type QftOp } from "./store";
+import { TUNES, fold } from "./tunes";
+
+const INTRO_STEPS: IntroStep[] = [
+  { key: "1", name: "Next layer", gate: "H + controlled-phase gates", does: "Adds the next QFT layer: an H on one qubit, then phase gates that mix in the qubits below it.", learn: "Each layer sorts the wave a little more by frequency." },
+  { key: "2", name: "Swap", gate: "Reverse the qubit order", does: "The QFT leaves the bits reversed. The swaps put them back.", learn: "Swap only after every layer is done." },
+  { key: "3", name: "Measure", gate: "Read all qubits", does: "Reads one frequency bin, picked with probability amplitude².", learn: "Note k shows up at bin k and at its mirror N − k." },
+  { key: "U", name: "Undo · Reset", gate: "Change your circuit", does: "Remove the last step, or start again from the loaded tune.", learn: "Measure after a few layers and see the blurry result." },
+];
+
+// Highlighted maths row (same as the other games).
+const HI = "rounded-r-md !border-gold-d bg-gold-l font-bold";
+
+const LABELS = { qft_layer: "Layer", swap: "Swap", measure: "Measure" };
+
+const ACTIONS: { op: QftOp; key: string; label: string; sub: string }[] = [
+  { op: "qft_layer", key: "1", label: "Next layer", sub: "H + phase gates" },
+  { op: "swap", key: "2", label: "Swap", sub: "Fix the bit order" },
+  { op: "measure", key: "3", label: "Measure", sub: "Read one note" },
+];
 
 export default function QftGame() {
-  const [settings, setSettings] = useState<GameSettings | null>(null);
+  const s = useQft();
+  const [helpOpen, setHelpOpen] = useState(false);
 
-  return (
-    <div className="theme-qft">
-      {settings ? (
-        <ComingSoon settings={settings} onBack={() => setSettings(null)} />
-      ) : (
+  const found = foundNote(s);
+
+  // Sound when a measurement comes back.
+  useEffect(() => {
+    if (found !== null) (found ? sfx.good : sfx.bad)();
+  }, [found]);
+
+  // Keyboard: 1 / 2 / 3 run the steps, U undoes.
+  useEffect(() => {
+    if (!s.mode || helpOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).closest("input, select, textarea")) return;
+      const action = ACTIONS.find((a) => a.key === e.key);
+      if (action) s.apply(action.op);
+      else if (e.key.toLowerCase() === "u") s.undo();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [s, helpOpen]);
+
+  if (!s.settings) {
+    return (
+      <div className="theme-qft">
         <GameSetup
           title="Melody Detective"
           intro="Find the notes hidden in a sound. Compare the classical DFT/FFT with the Quantum Fourier Transform."
-          onStart={setSettings}
+          onStart={s.configure}
+        />
+      </div>
+    );
+  }
+
+  const n = s.settings.qubits;
+  const size = 2 ** n;
+  const learn = s.mode === "learn";
+  const notes = s.tune?.notes ?? [];
+  const bin = measuredBin(s);
+  const measuredNote = bin === null ? null : fold(bin, size);
+  const showNotes = learn || bin !== null; // match: hidden until measured
+  const layers = layersDone(s);
+  const swaps = swapsDone(s);
+  const onPath = progress(s);
+  const chance = learn ? noteChance(s) : null;
+  const gates = gatesSoFar(s);
+  const meta = s.response?.meta ?? {};
+  const perLayer = Array.isArray(meta.gates_per_layer) ? (meta.gates_per_layer as number[]) : null;
+  const totalGates = typeof meta.total_gates === "number" ? meta.total_gates : null;
+  const success = isMeasured(s) ? s.response?.success_rate : undefined;
+  const step = isMeasured(s) ? 3 : layers < n ? 0 : swaps === 0 ? 1 : 2;
+
+  const act = (op: QftOp) => {
+    sfx.click();
+    s.apply(op);
+  };
+
+  // The suggested next move (learn mode), ringed on the dock.
+  const next = onPath === null ? undefined : correctOrder(n)[onPath];
+  const hot = learn && !s.loading && next && canApply(s, next) ? next : undefined;
+
+  return (
+    <div className="theme-qft game-screen flex min-h-dvh flex-col lg:h-dvh lg:overflow-hidden">
+      <Menu game="qft" title="Melody Detective" subtitle={`Quantum Fourier Transform · ${size} samples · ${n} qubits`} onBack={s.leave} onHelp={() => setHelpOpen(true)}>
+        <Stepper steps={["Layers", "Swap", "Measure"]} current={step} />
+      </Menu>
+
+      <section className="grid flex-1 gap-3 px-3 pt-3 pb-3 sm:px-4 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="flex min-w-0 flex-col gap-3 lg:min-h-0">
+          <div className="glass flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
+            <div className="flex min-h-[58px] items-center gap-3 px-4 py-2">
+              <Lamp state={found !== null ? (found ? "ok" : "bad") : s.loading ? "on" : "off"} label={found !== null ? (found ? "Found a note" : "Not a note") : s.loading ? "Running" : "Idle"} />
+              <div className="min-w-0">
+                <b className="block font-display text-[15px] font-semibold">{learn ? "Learn mode" : "Match"}</b>
+                <span className="block truncate text-[13px] text-glass-t">
+                  {showNotes ? `${s.tune?.name ?? "Tune"} · notes ${notes.join(", ")}` : "Tune hidden · find one of its notes"}
+                </span>
+              </div>
+              <span className="flex-1" />
+              {s.loading && <span className="hidden text-xs text-glass-t motion-safe:animate-pulse sm:inline">Running on the simulator…</span>}
+              {chance !== null && (
+                <div className="lcd text-right">
+                  <b key={chance} className="block font-display text-[22px] leading-none font-semibold text-lcd-on tabular-nums motion-safe:animate-pop">{pct(chance)}</b>
+                  <span className="block text-xs">Note chance</span>
+                </div>
+              )}
+            </div>
+            {s.error && (
+              <p className="m-0 flex items-center gap-3 bg-neg/20 px-4 py-2 font-bold text-[#ffd0c9]" role="alert">
+                {s.error}
+                <button className="btn ml-auto h-8 text-xs" onClick={s.retry}>
+                  Try again
+                </button>
+              </p>
+            )}
+            <div className="flex flex-col gap-4 overflow-y-auto bg-glass-2/40 px-3 py-4 sm:px-6 lg:min-h-0 lg:flex-1">
+              {learn && (
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Pick a tune">
+                  <span className="mr-1 font-display text-[13px] font-semibold text-gold-l">Tune</span>
+                  {TUNES.map((t) => (
+                    <button key={t.id} className="btn h-8 px-2.5 text-xs" aria-pressed={s.tune?.id === t.id} disabled={s.ops.length > 0 || s.loading} onClick={() => s.pickTune(t.id)}>
+                      {t.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <Waveform notes={notes} size={size} />
+              <Spectrum size={size} probabilities={probabilities(s)} notes={showNotes ? notes : null} measured={bin} hidden={!learn && bin === null} />
+              <Layers n={n} layers={layers} swaps={swaps} gatesPerLayer={perLayer} />
+            </div>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 px-4 py-2 text-xs text-glass-t">
+              <span><i className="mr-1.5 inline-block size-2.5 rounded-[3px] bg-pos align-[-1px]" />frequency bin</span>
+              {showNotes && <span><i className="mr-1.5 inline-block size-2.5 rounded-[3px] bg-target align-[-1px]" />tune's note (and its mirror)</span>}
+              <span><i className="mr-1.5 inline-block size-2.5 rounded-[3px] bg-neg align-[-1px]" />measured bin</span>
+            </div>
+          </div>
+
+          <div className="flex flex-none items-start justify-center gap-2 sm:gap-6">
+            {ACTIONS.map((a) => (
+              <div key={a.op} className="flex w-[78px] flex-col items-center gap-1.5 sm:w-[120px]">
+                <button className={`rb flex-col gap-0 ${hot === a.op ? "hot" : ""}`} disabled={!canApply(s, a.op) || s.loading} onClick={() => act(a.op)} aria-keyshortcuts={a.key}>
+                  <span className="text-xs font-semibold opacity-75">{a.key}</span>
+                  {a.label}
+                </button>
+                <span className="bcap">{a.sub}</span>
+              </div>
+            ))}
+            <div className="flex flex-col gap-2 self-center">
+              <button className="btn h-9 px-3 text-sm" onClick={s.undo} disabled={s.ops.length === 0} aria-keyshortcuts="U">
+                {ICONS.undo} Undo
+              </button>
+              <button className="btn h-9 px-3 text-sm" onClick={s.reset} disabled={s.ops.length === 0}>
+                {ICONS.reset} Reset
+              </button>
+            </div>
+          </div>
+
+          <CircuitView
+            tokens={s.ops.length ? [{ label: "Tune" }, ...toTokens(s.ops, LABELS, "measure")] : []}
+            empty="Tune loaded into the qubits"
+            note={gates === null ? undefined : `${gates} gate${gates === 1 ? "" : "s"}`}
+          />
+        </div>
+
+        <aside className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
+          <CoachCard mode={learn ? "learn" : "match"} n={n} layers={layers} swaps={swaps} progress={onPath} chance={chance} notes={notes} measuredNote={measuredNote} found={found} />
+          <div className="card gap-1.5 p-4">
+            <h3 className="m-0 text-base font-bold">The maths, live</h3>
+            <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-1 [&_dd]:m-0 [&_dd]:border-l-3 [&_dd]:border-transparent [&_dd]:px-2 [&_dd]:py-px [&_dd]:font-math [&_dd]:text-[15px] [&_dt]:text-[12px] [&_dt]:text-ink-soft">
+              <dt>samples</dt>
+              <dd>N = 2<sup>{n}</sup> = {size}</dd>
+              <dt>layers done</dt>
+              <dd className={layers === n ? HI : undefined}>
+                {layers} / {n}
+              </dd>
+              <dt>your gates</dt>
+              <dd>
+                {gates ?? "…"}
+                {totalGates !== null && ` of ${totalGates} (full QFT)`}
+              </dd>
+              <dt>classical DFT</dt>
+              <dd>N² = {(size * size).toLocaleString()} steps</dd>
+              <dt>classical FFT</dt>
+              <dd>N·log₂N = {(size * n).toLocaleString()} steps</dd>
+              {success && (
+                <>
+                  <dt>success rate (shots)</dt>
+                  <dd className={HI}>
+                    ideal {pct(success.ideal)}
+                    {success.noisy !== null && ` · noisy ${pct(success.noisy)}`}
+                  </dd>
+                </>
+              )}
+            </dl>
+          </div>
+        </aside>
+      </section>
+
+      {(s.mode === null || helpOpen) && (
+        <Intro
+          title="Melody Detective · Quantum Fourier Transform"
+          sub={`A tune of ${size} samples hides a few notes. A classical FFT needs N·log₂N = ${(size * n).toLocaleString()} steps; the QFT needs ${n} layers.`}
+          steps={INTRO_STEPS}
+          goal="Measure one of the tune's notes."
+          rule="Build every layer, swap once, then measure."
+          onStart={() => {
+            setHelpOpen(false);
+            s.begin("match");
+          }}
+          onLearn={() => {
+            setHelpOpen(false);
+            s.begin("learn");
+          }}
+          onClose={s.mode === null ? undefined : () => setHelpOpen(false)}
         />
       )}
     </div>
