@@ -2,9 +2,7 @@
 // backend (Grover runs on Qiskit Aer) and the board shows the returned probabilities.
 
 import { useEffect, useState } from "react";
-import { toTokens } from "../../shared/sim/circuit";
 import { sfx } from "../../shared/ui/audio";
-import CircuitView from "../../shared/ui/CircuitView";
 import { deg, pct } from "../../shared/ui/format";
 import GameSetup from "../../shared/ui/GameSetup";
 import Intro, { type IntroStep } from "../../shared/ui/Intro";
@@ -14,6 +12,7 @@ import ResultModal from "../../shared/ui/ResultModal";
 import Stepper from "../../shared/ui/Stepper";
 import ArrowView from "./components/ArrowView";
 import Board from "./components/Board";
+import CircuitCard from "./components/CircuitCard";
 import CoachCard from "./components/CoachCard";
 import RoundsPopup from "./components/RoundsPopup";
 import {
@@ -125,9 +124,9 @@ export default function GroverGame() {
         <Stepper steps={solving ? [threeWay ? "Take turns" : "Open chests", "Quantum's turn", "Measure"] : ["Oracle", "Diffuser", "Measure"]} current={step} />
       </Menu>
 
-      <section className="grid flex-1 gap-3 px-3 pt-3 pb-3 sm:px-4 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="flex min-w-0 flex-col gap-3 lg:min-h-0">
-          <div className="glass flex flex-col overflow-hidden lg:min-h-0 lg:flex-1">
+      {/* lg: row 1 = board | tabs (same height), row 2 = dock | Captain. Phone: board, dock, tabs, Captain. */}
+      <section className="grid flex-1 gap-3 px-3 pt-3 pb-3 sm:px-4 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[minmax(0,1fr)_auto]">
+          <div className="card flex min-w-0 flex-col gap-0 overflow-hidden !p-0 lg:min-h-0">
             <div className="flex min-h-[58px] items-center gap-3 px-4 py-2">
               <Lamp
                 state={measured !== null ? (measured === s.target ? "ok" : "bad") : s.loading ? "on" : "off"}
@@ -135,12 +134,12 @@ export default function GroverGame() {
               />
               <div className="min-w-0">
                 <b className="block font-display text-[15px] font-semibold">{learn ? "Learn mode" : "Match"}</b>
-                <span className="block truncate text-[13px] text-glass-t">
+                <span className="block truncate text-[13px] text-ink-soft">
                   {learn ? (picked ? `Treasure in chest ${s.target}` : "Pick a chest for the treasure") : measured !== null || found ? `Treasure in chest ${s.target}` : solving ? `Treasure hidden · ${s.opened.length} chest${s.opened.length === 1 ? "" : "s"} opened${threeWay ? ` · bot ${bot.length}` : ""}` : "Treasure hidden"}
                 </span>
               </div>
               <span className="flex-1" />
-              {s.loading && <span className="hidden text-xs text-glass-t motion-safe:animate-pulse sm:inline">Running on the simulator…</span>}
+              {s.loading && <span className="hidden text-xs text-ink-soft motion-safe:animate-pulse sm:inline">Running on the simulator…</span>}
               {chance !== null && (
                 <div className="lcd text-right">
                   <b key={chance} className="block font-display text-[22px] leading-none font-semibold text-lcd-on tabular-nums motion-safe:animate-pop">{pct(chance)}</b>
@@ -149,7 +148,7 @@ export default function GroverGame() {
               )}
             </div>
             {s.error && (
-              <p className="m-0 flex items-center gap-3 bg-neg/20 px-4 py-2 font-bold text-[#ffd0c9]" role="alert">
+              <p className="m-0 flex items-center gap-3 bg-neg/20 px-4 py-2 font-bold text-bad" role="alert">
                 {s.error}
                 <button className="btn ml-auto h-8 text-xs" onClick={s.retry}>
                   Try again
@@ -172,15 +171,48 @@ export default function GroverGame() {
                 : undefined
               }
             />
-            <div className="flex flex-wrap gap-x-4 gap-y-1 px-4 py-2 text-xs text-glass-t">
-              <span><i className="mr-1.5 inline-block size-2.5 rounded-[3px] bg-[rgb(var(--glow))] align-[-1px]" />brighter chest: higher chance</span>
-              <span><i className="mr-1.5 inline-block size-2.5 rounded-[3px] align-[-1px] ring-2 ring-target ring-inset" />treasure</span>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 px-4 py-2 text-xs text-ink-soft">
+              <span><i className="mr-1.5 inline-block size-2.5 rounded-[3px] bg-[rgb(var(--glow))] align-[-1px] ring-1 ring-ink-soft/40" />brighter chest: higher chance</span>
+              <span><i className="mr-1.5 inline-block size-2.5 rounded-[3px] bg-target align-[-1px] ring-2 ring-gold-d ring-inset" />treasure</span>
               <span><i className="mr-1.5 inline-block size-3 rounded-full border-2 border-red align-[-2px]" />measured chest</span>
               {threeWay && <span><i className="mr-1.5 inline-block size-2.5 rounded-[3px] align-[-1px] ring-2 ring-sky ring-inset" />opened by the bot</span>}
             </div>
           </div>
 
-          <div className="flex flex-none items-start justify-center gap-2 sm:gap-6">
+          <div className="flex min-w-0 flex-col max-lg:order-2 lg:min-h-0">
+            <CircuitCard n={n} ops={s.ops} labels={LABELS} target={showTarget ? s.target : null} calls={oracleCalls(s)}>
+              <ArrowView theta={theta} rounds={rounds} optimal={optimal} />
+              <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-1 [&_dd]:m-0 [&_dd]:border-l-3 [&_dd]:border-transparent [&_dd]:px-2 [&_dd]:py-px [&_dd]:font-math [&_dd]:text-[15px] [&_dt]:text-[12px] [&_dt]:text-ink-soft">
+                <dt>chests</dt>
+                <dd>N = 2<sup>{n}</sup> = {size}</dd>
+                <dt>start angle</dt>
+                <dd>θ = asin(1/√N) = {theta === null ? "…" : deg(theta)}</dd>
+                <dt>best number of rounds</dt>
+                <dd className={rounds === optimal ? HI : undefined}>k = ⌊π / 4θ⌋ = {optimal ?? "…"}</dd>
+                <dt>rounds done</dt>
+                <dd>{rounds}</dd>
+                {success && (
+                  <>
+                    <dt>success rate (shots)</dt>
+                    <dd className={HI}>
+                      ideal {pct(success.ideal)}
+                      {success.noisy !== null && ` · noisy ${pct(success.noisy)}`}
+                    </dd>
+                  </>
+                )}
+              </dl>
+              {learn && (
+                <button className="btn ghost h-8 self-start px-2.5 text-xs" onClick={() => setRoundsOpen(true)}>
+                  Rounds so far
+                </button>
+              )}
+            </CircuitCard>
+          </div>
+
+          {/* sm+: equal side columns keep the three round buttons centred under the board, Undo/Reset sit to the right. */}
+          <div className="flex min-w-0 items-start justify-center gap-2 max-lg:order-1 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:gap-6 lg:self-center">
+            <span className="max-sm:hidden" />
+            <div className="flex items-start gap-2 sm:gap-6">
             {ACTIONS.map((a) => (
               <div key={a.op} className="flex w-[78px] flex-col items-center gap-1.5 sm:w-[120px]">
                 <button className={`rb flex-col gap-0 ${hot === a.op ? "hot" : ""}`} disabled={solving || !canApply(s, a.op) || s.loading} onClick={() => act(a.op)} aria-keyshortcuts={a.key}>
@@ -190,7 +222,8 @@ export default function GroverGame() {
                 <span className="bcap">{a.sub}</span>
               </div>
             ))}
-            <div className="flex flex-col gap-2 self-center">
+            </div>
+            <div className="flex flex-col gap-2 self-center sm:justify-self-start">
               <button className="btn h-9 px-3 text-sm" onClick={s.undo} disabled={solving || s.ops.length === 0} aria-keyshortcuts="U">
                 {ICONS.undo} Undo
               </button>
@@ -200,46 +233,9 @@ export default function GroverGame() {
             </div>
           </div>
 
-          <CircuitView
-            tokens={s.ops.length ? [{ label: `H ⊗ ${n}` }, ...toTokens(s.ops, LABELS, "measure")] : []}
-            empty={`H ⊗ ${n} · equal superposition`}
-            note={`${oracleCalls(s)} oracle call${oracleCalls(s) === 1 ? "" : "s"}`}
-          />
-        </div>
-
-        <aside className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
-          <CoachCard mode={learn ? "learn" : "match"} picked={picked} lastOp={lastOp} rounds={rounds} optimal={optimal} chance={chance} measured={measured} target={s.target} size={size} opening={solving ? { opened: s.opened.length, found: userFound(s), bot: threeWay ? { opened: bot.length, found: botFound(s) } : undefined } : undefined} bot={!learn && !solving ? s.response?.classical?.steps : undefined} />
-          <div className="card gap-1.5 p-4">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="m-0 text-base font-bold">The maths, live</h3>
-              {learn && (
-                <button className="btn ghost h-8 px-2.5 text-xs" onClick={() => setRoundsOpen(true)}>
-                  Rounds so far
-                </button>
-              )}
-            </div>
-            <ArrowView theta={theta} rounds={rounds} optimal={optimal} />
-            <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-1 [&_dd]:m-0 [&_dd]:border-l-3 [&_dd]:border-transparent [&_dd]:px-2 [&_dd]:py-px [&_dd]:font-math [&_dd]:text-[15px] [&_dt]:text-[12px] [&_dt]:text-ink-soft">
-              <dt>chests</dt>
-              <dd>N = 2<sup>{n}</sup> = {size}</dd>
-              <dt>start angle</dt>
-              <dd>θ = asin(1/√N) = {theta === null ? "…" : deg(theta)}</dd>
-              <dt>best number of rounds</dt>
-              <dd className={rounds === optimal ? HI : undefined}>k = ⌊π / 4θ⌋ = {optimal ?? "…"}</dd>
-              <dt>rounds done</dt>
-              <dd>{rounds}</dd>
-              {success && (
-                <>
-                  <dt>success rate (shots)</dt>
-                  <dd className={HI}>
-                    ideal {pct(success.ideal)}
-                    {success.noisy !== null && ` · noisy ${pct(success.noisy)}`}
-                  </dd>
-                </>
-              )}
-            </dl>
+          <div className="min-w-0 max-lg:order-3">
+            <CoachCard mode={learn ? "learn" : "match"} picked={picked} lastOp={lastOp} rounds={rounds} optimal={optimal} chance={chance} measured={measured} target={s.target} size={size} opening={solving ? { opened: s.opened.length, found: userFound(s), bot: threeWay ? { opened: bot.length, found: botFound(s) } : undefined } : undefined} bot={!learn && !solving ? s.response?.classical?.steps : undefined} />
           </div>
-        </aside>
       </section>
 
       {result && <ResultModal result={result} onPlayAgain={() => s.begin("match")} onBack={s.leave} />}

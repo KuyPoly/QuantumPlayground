@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunResponse } from "../../shared/api/run";
 import { DEFAULT_SETTINGS } from "../../shared/types";
-import { gridCols } from "./components/Board";
+import { fitGrid } from "./components/Board";
 import { useResults } from "../../shared/store/results";
 import { hintFor } from "./components/CoachCard";
+import { qiskitCode } from "./components/CircuitCard";
 import { botChests, canApply, matchResult, measuredChest, quantumTurn, roundChances, targetChance, useGrover } from "./store";
 
 // The backend isn't called: run() is a mock that answers with a response shaped like the real one.
@@ -254,9 +255,20 @@ describe("Grover matches", () => {
 });
 
 describe("Grover view helpers", () => {
-  it("lays chests out in the squarest grid", () => {
-    expect(gridCols(7)).toBe(16); // 16 × 8
-    expect(gridCols(10)).toBe(32); // 32 × 32
+  it("fits the chest grid to the panel shape", () => {
+    expect(fitGrid(128, 500, 500).cols).toBe(8); // square box: 8 × 16 (chests are wider than tall)
+    expect(fitGrid(128, 1400, 430).cols).toBe(16); // wide panel: 16 × 8
+    expect(fitGrid(1024, 1400, 430).cols).toBe(64); // 10 qubits: 64 × 16
+    for (const size of [128, 256, 512, 1024]) expect(size % fitGrid(size, 1400, 430).cols).toBe(0); // every row full
+    expect(fitGrid(128, 0, 0).pitch).toBe(0); // not measured yet
+  });
+
+  it("Qiskit code has one call per op and hides the target until it is revealed", () => {
+    const hidden = qiskitCode(7, ["oracle", "diffuser", "measure"], null);
+    expect(hidden).toContain("oracle(qc)\ndiffuser(qc)\nqc.measure_all()");
+    expect(hidden).toContain("target = ...");
+    expect(hidden).not.toMatch(/target = 0b/);
+    expect(qiskitCode(7, [], 45)).toContain("target = 0b0101101  # chest 45");
   });
 
   it("coach spots too few, best and too many rounds, and doesn't judge without the backend", () => {
