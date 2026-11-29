@@ -9,11 +9,13 @@ interface Props {
   questions: Question[];
   onAsk: (query: string) => void;
   onGuess: (code: string) => void;
+  /** You vs Bot vs Quantum: the bot's questions so far. */
+  bot?: Question[];
 }
 
 const LAB = "font-display text-[13px] font-semibold text-glass-t";
 
-export default function QuestionPanel({ n, questions, onAsk, onGuess }: Props) {
+export default function QuestionPanel({ n, questions, onAsk, onGuess, bot }: Props) {
   const [query, setQuery] = useState("0".repeat(n));
   const [guess, setGuess] = useState("");
   const cols = { gridTemplateColumns: `repeat(${n}, minmax(0, 48px))` } as CSSProperties;
@@ -50,19 +52,8 @@ export default function QuestionPanel({ n, questions, onAsk, onGuess }: Props) {
         <p className="m-0 text-center text-[13px] text-glass-t">The oracle answers 1 if the secret has an odd number of 1s among the bits you picked.</p>
       </div>
 
-      <div className="flex flex-col gap-2">
-        <span className={LAB}>{questions.length === 0 ? "No questions yet" : `Your questions: ${questions.length}`}</span>
-        {questions.length > 0 && (
-          <ol className="m-0 flex list-none flex-wrap gap-2 p-0" aria-label="Your questions">
-            {questions.map((q, i) => (
-              <li key={i} className="flex items-center gap-2 rounded-lg bg-white/10 px-2.5 py-1 font-mono text-sm motion-safe:animate-rise">
-                <span className="text-glass-t">{q.query}</span>
-                <b className={`grid size-6 place-items-center rounded-md ${q.answer ? "bg-gold text-ink" : "bg-plank text-ink-soft"}`}>{q.answer}</b>
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
+      <QuestionList label={questions.length === 0 ? "No questions yet" : `Your questions: ${questions.length}`} questions={questions} />
+      {bot && <QuestionList label={`Bot's questions: ${bot.length} of ${n} · it checks one bit after each of yours`} questions={bot} />}
 
       <form className="flex flex-wrap items-center justify-center gap-3" onSubmit={submit}>
         <label className={LAB} htmlFor="bv-guess">
@@ -86,6 +77,24 @@ export default function QuestionPanel({ n, questions, onAsk, onGuess }: Props) {
           {n} digits, 0 or 1
         </span>
       </form>
+    </div>
+  );
+}
+
+function QuestionList({ label, questions }: { label: string; questions: Question[] }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <span className={LAB}>{label}</span>
+      {questions.length > 0 && (
+        <ol className="m-0 flex list-none flex-wrap gap-2 p-0" aria-label={label}>
+          {questions.map((q, i) => (
+            <li key={i} className="flex items-center gap-2 rounded-lg bg-white/10 px-2.5 py-1 font-mono text-sm motion-safe:animate-rise">
+              <span className="text-glass-t">{q.query}</span>
+              <b className={`grid size-6 place-items-center rounded-md ${q.answer ? "bg-gold text-ink" : "bg-plank text-ink-soft"}`}>{q.answer}</b>
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   );
 }
