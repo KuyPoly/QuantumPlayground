@@ -112,6 +112,14 @@ plus a description of the profile, channels and parameters used (returned to the
       Clean-up: delete obsolete frontend files (`shared/ui/ComingSoon.tsx`, `shared/sim/noise.ts`,
       `shared/sim/qiskitExport.ts`, `games/*/sim/` browser simulators and bots); update the README file map.
 - [ ] **D-12** ⚪ 🎨 Frontend · Owner: Darong · ⏱ 2 h · ⬜ UI refresh (same concept).
+- [ ] **D-13** ⚪ 🔀 Both · Owner: Darong · ⏳ D-5, P-3 · ⏱ 2 h · ⬜ (after the Dec 3 presentation)
+      Real-device noise profile from an IBM **fake backend** (e.g. `FakeBrisbane` from `qiskit_ibm_runtime.fake_provider`):
+      `NoiseModel.from_backend(device)` uses real calibration data (gate errors, readout, T1/T2). Add
+      `qiskit-ibm-runtime` to `requirements.txt`; add a profile (e.g. `ibm-brisbane`) in `noise.py` and the frontend
+      profile list; for this profile the executor transpiles with `transpile(circuit, device)` (device gates + qubit
+      wiring) instead of `['u','cx']`. Still runs locally on Aer, free and offline.
+      ✔ Done when: the profile is selectable; Grover, BV and QFT run at n = 7 with it; a `test_noise.py` test checks the
+      model is built and lowers the success rate vs Ideal; the result screen labels it "real IBM calibration data".
 
 ---
 

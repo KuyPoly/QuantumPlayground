@@ -44,6 +44,9 @@ avoids merge conflicts. Poly owns the executor and API that run all of them.
 - [ ] D-8 Compare → Noise tab (from `/api/noise`)
 - [ ] D-9 Profile XP and ranks · D-10 Review + merge · D-11 Clean-up of obsolete files
 
+**Later (nice to have)**
+- [ ] D-13 Real-device noise profile from an IBM fake backend (`NoiseModel.from_backend`)
+
 ## Member 2: Chanrat
 
 **Saturday**
