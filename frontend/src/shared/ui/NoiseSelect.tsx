@@ -37,7 +37,7 @@ export default function NoiseSelect({ value, onChange }: Props) {
   return (
     <fieldset className="m-0 grid gap-2 border-0 p-0">
       <legend className="mb-1.5 font-display text-lg font-bold">3. Noise</legend>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {NOISE_PROFILES.map((p) => (
           <label key={p.value} className="opt justify-center py-1.5 text-center">
             <input type="radio" name="noise" value={p.value} checked={p.value === value.profile} onChange={() => onChange({ ...value, profile: p.value })} className="sr-only" />

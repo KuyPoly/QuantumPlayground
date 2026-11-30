@@ -34,10 +34,13 @@ export function headline(result: MatchResult): { title: string; reason: string }
 
 type Rates = { p1: number; p2: number; readout: number };
 
+/** Levels shown with a friendlier name; "low" and "high" stay as they are. */
+const LEVEL_NAMES: Record<string, string> = { ibm: "IBM Brisbane rates" };
+
 /** One noise channel as text: its name + level, what it does, and the rates it used. Pure, so it's testable. */
 export function channelLine(type: string, level: string, rates?: Rates): { name: string; what: string; where: string } {
   const info = NOISE_CHANNELS.find((c) => c.value === type);
-  const name = `${info?.label ?? type}, ${level}`;
+  const name = `${info?.label ?? type}, ${LEVEL_NAMES[level] ?? level}`;
   const what = info?.description ?? "";
   let where = "";
   if (rates) {
