@@ -1,6 +1,23 @@
 """Noise presets."""
 
+from statistics import median
+
 from qiskit_aer.noise import NoiseModel, ReadoutError, depolarizing_error, pauli_error
+from qiskit_ibm_runtime.fake_provider import FakeBrisbane
+
+
+# Real error rates from IBM Brisbane (a 127-qubit quantum computer), saved inside qiskit
+def ibm_rates() -> dict:
+    """Typical (median) error rates measured on IBM Brisbane, same shape as a level entry.
+    p1 = sx gate error, p2 = ecr gate error (IBM's 2-qubit gate), readout = measurement error."""
+    target = FakeBrisbane().target
+
+    def typical(gate: str) -> float:
+        errors = [p.error for p in target[gate].values() if p is not None and p.error is not None]
+        return median(errors)
+
+    return {"p1": typical("sx"), "p2": typical("ecr"), "readout": typical("measure")}
+
 
 # Error rates per operation type (0.001 = 0.1%):
 # p1 = chance of an error on each 1-qubit gate
@@ -9,6 +26,7 @@ from qiskit_aer.noise import NoiseModel, ReadoutError, depolarizing_error, pauli
 LEVELS = {
     "low": {"p1": 0.001, "p2": 0.01,"readout": 0.01},
     "high": {"p1": 0.01, "p2": 0.05,"readout": 0.05},
+    "ibm": ibm_rates(),
 }
 
 # Which channels (each with its own level) each UI profile uses
@@ -16,6 +34,7 @@ DEVICES = {
     "ideal": [],
     "low-noise": [{"type": "depolarizing", "level": "low"}, {"type": "readout", "level": "low"}],
     "noisy": [{"type": "depolarizing", "level": "high"}, {"type": "readout", "level": "high"}],
+    "ibm-brisbane": [{"type": "depolarizing", "level": "ibm"}, {"type": "readout", "level": "ibm"}],
 }
 
 # Make the Qiskit noise model the simulator runs with (None = no noise)
@@ -66,4 +85,3 @@ def resolve_noise(profile: str, channels: list[dict] | None = None) -> dict:
         "profile": profile,
         "channels": [{**ch, "rates": LEVELS[ch["level"]]} for ch in chosen],
     }
-

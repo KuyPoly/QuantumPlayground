@@ -23,6 +23,7 @@ class NoiseProfile(str, Enum):
     IDEAL = "ideal"
     LOW = "low-noise"
     NOISY = "noisy"
+    IBM = "ibm-brisbane"
     CUSTOM = "custom"
 
 
@@ -36,6 +37,7 @@ class NoiseChannelType(str, Enum):
 class NoiseLevel(str, Enum):
     LOW = "low"
     HIGH = "high"
+    IBM = "ibm"
 
 
 class CircuitGateKind(str, Enum):
@@ -75,9 +77,9 @@ class NoiseSettings(BaseModel):
         if self.profile == NoiseProfile.IDEAL and self.channels:
             raise ValueError("The ideal profile cannot contain noise channels.")
 
-        if self.profile in (NoiseProfile.LOW, NoiseProfile.NOISY) and self.channels:
+        if self.profile in (NoiseProfile.LOW, NoiseProfile.NOISY, NoiseProfile.IBM) and self.channels:
             raise ValueError(
-                "Low and noisy profiles use backend-defined channels; "
+                "Preset profiles (low-noise, noisy, ibm-brisbane) use backend-defined channels; "
                 "explicit channels are only accepted for the custom profile."
             )
 

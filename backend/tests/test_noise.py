@@ -99,3 +99,30 @@ def test_custom_level_per_channel():
     low_wrong = run(qc, build_noise_model([ch("readout", "low")])).get("0", 0)
     high_wrong = run(qc, build_noise_model([ch("readout", "high")])).get("0", 0)
     assert low_wrong < high_wrong
+
+# IBM Brisbane: rates come from real calibration data, between our low and high levels
+def test_ibm_rates_are_real_numbers():
+    config = resolve_noise("ibm-brisbane")
+    rates = config["channels"][0]["rates"]
+
+    assert [c["type"] for c in config["channels"]] == ["depolarizing", "readout"]
+    assert 0 < rates["p1"] < rates["p2"] < 0.05
+    assert 0 < rates["readout"] < 0.05
+
+# IBM Profile throught the api : accepted , and noise lowers BV's success rates
+def test_ibm_profile_through_api():
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    body = {
+        "n_qubits": 7,
+        "secret": "1011001",
+        "ops": ["h_all", "oracle", "h_all", "measure"],
+        "noise": {"profile": "ibm-brisbane", "channels": []},
+        "seed": 1,
+    }
+
+    data = TestClient(app).post("/api/bv", json=body).json()
+
+    assert data["noise"]["profile"] == "ibm-brisbane"
+    assert 0.5 < data ["success_rate"] ["noisy"] < data["success_rate"]["ideal"]

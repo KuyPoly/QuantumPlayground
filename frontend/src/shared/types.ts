@@ -5,7 +5,7 @@ export type GameId = "grover" | "bv" | "qft";
 /** Who competes in a match. "bot" is the classical algorithm. */
 export type MatchType = "user-quantum" | "bot-quantum" | "user-bot-quantum";
 
-export type NoiseProfile = "ideal" | "low-noise" | "noisy" | "custom";
+export type NoiseProfile = "ideal" | "low-noise" | "noisy" | "ibm-brisbane" | "custom";
 export type NoiseChannel = "bit-flip" | "phase-flip" | "depolarizing" | "readout";
 export type NoiseLevel = "low" | "high";
 
@@ -38,6 +38,7 @@ export const NOISE_PROFILES: { value: NoiseProfile; label: string }[] = [
   { value: "ideal", label: "Ideal simulator" },
   { value: "low-noise", label: "Low-noise device" },
   { value: "noisy", label: "Noisy device" },
+  { value: "ibm-brisbane", label: "IBM Brisbane" },
   { value: "custom", label: "Custom" },
 ];
 

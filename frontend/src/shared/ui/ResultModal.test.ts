@@ -52,4 +52,10 @@ describe("channelLine", () => {
   it("no rates → no rate line", () => {
     expect(channelLine("depolarizing", "low").where).toBe("");
   });
+
+  it("IBM level gets a readable name and shows its tiny real rates", () => {
+    const line = channelLine("depolarizing", "ibm", { p1: 0.00024, p2: 0.0077, readout: 0.02 });
+    expect(line.name).toBe("Depolarizing, IBM Brisbane rates");
+    expect(line.where).toBe("0.02% per 1-qubit gate, 0.8% per 2-qubit gate");
+  });
 });
