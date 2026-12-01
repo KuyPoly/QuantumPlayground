@@ -2,9 +2,9 @@
 // the frontend never computes probabilities itself (requirements R1).
 
 import { create } from "zustand";
-import { createRunner, type RunResponse } from "../../shared/api/run";
+import { api } from "../../shared/api/client";
+import { createRunner, isOffline, OFFLINE_MESSAGE, type RunResponse } from "../../shared/api/run";
 import { buildMatchResult, type MatchResult } from "../../shared/sim/match";
-import { createRng, randomInt } from "../../shared/sim/rng";
 import { useResults } from "../../shared/store/results";
 import type { GameSettings } from "../../shared/types";
 
@@ -34,8 +34,8 @@ interface BvState {
   guess: string | null;
 
   configure: (settings: GameSettings) => void;
-  /** Intro button chosen: start with a random secret. */
-  begin: (mode: Mode) => void;
+  /** Intro button chosen: start with a secret from the backend (H on every qubit + measure). */
+  begin: (mode: Mode) => Promise<void>;
   /** Learn mode only, before the first move. */
   setSecret: (secret: string) => void;
   apply: (op: BvOp) => void;
@@ -50,10 +50,10 @@ interface BvState {
 }
 
 const run = createRunner("bv");
-const rng = createRng();
 const IDLE = { mode: null, secret: null, ops: [], okOps: [], response: null, loading: false, error: null, questions: [], guess: null };
 
-export const randomSecret = (n: number) => randomInt(rng, 2 ** n).toString(2).padStart(n, "0");
+/** The backend runs H on n qubits and measures once, so each bit is a fair quantum coin flip. */
+export const fetchSecret = async (n: number) => (await api.get<{ secret: string }>(`/bv/secret?n=${n}`)).secret;
 
 export const useBv = create<BvState>()((set, get) => {
   async function sync() {
@@ -83,11 +83,19 @@ export const useBv = create<BvState>()((set, get) => {
 
     configure: (settings) => set({ settings, ...IDLE }),
 
-    begin: (mode) => {
+    begin: async (mode) => {
       const { settings } = get();
       if (!settings) return;
-      set({ ...IDLE, mode, secret: randomSecret(settings.qubits) });
-      void sync();
+      set({ ...IDLE, mode, loading: true });
+      try {
+        const secret = await fetchSecret(settings.qubits);
+        if (get().mode !== mode || get().secret !== null) return; // left or restarted while waiting
+        set({ secret });
+        void sync();
+      } catch (error) {
+        const message = isOffline(error) ? OFFLINE_MESSAGE : error instanceof Error ? error.message : String(error);
+        set({ loading: false, error: message });
+      }
     },
 
     setSecret: (secret) => {
@@ -124,7 +132,11 @@ export const useBv = create<BvState>()((set, get) => {
       if (get().ops.length > 0) setOps([]);
     },
 
-    retry: () => void sync(),
+    retry: () => {
+      const { mode, secret } = get();
+      if (mode && secret === null) void get().begin(mode); // the secret itself failed to arrive
+      else void sync();
+    },
 
     leave: () => set({ settings: null, ...IDLE }),
   };

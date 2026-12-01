@@ -1,14 +1,27 @@
 
 """POST /api/bv: Bernstein-Vazirani."""
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
+from qiskit import QuantumCircuit
+from qiskit_aer import AerSimulator
 
 from app.engine.classical import bv_classical
 from app.engine.games import bv
 from app.engine.qiskit_sim import QiskitSimulator
-from app.schemas import BvRequest, RunResponse
+from app.schemas import MAX_QUBITS, MIN_QUBITS, BvRequest, RunResponse
 
 router = APIRouter(prefix="/bv", tags=["bv"])
+
+
+@router.get("/secret")
+def random_secret(n: int = Query(ge=MIN_QUBITS, le=MAX_QUBITS)) -> dict[str, str]:
+    """Pick the hidden code quantumly: H on every qubit puts each in 50/50, one measurement reads n fair bits."""
+
+    qc = QuantumCircuit(n, n)
+    qc.h(range(n))
+    qc.measure(range(n), range(n))
+    result = AerSimulator().run(qc, shots=1, memory=True).result()
+    return {"secret": result.get_memory()[0]}
 
 
 @router.post("", response_model=RunResponse)

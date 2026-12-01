@@ -147,3 +147,18 @@ def test_bv_api_rejects_invalid_operation(client: TestClient) -> None:
     )
 
     assert response.status_code == 422
+
+
+def test_bv_secret_is_n_fair_bits(client: TestClient) -> None:
+    secrets = [client.get("/api/bv/secret", params={"n": 7}).json()["secret"] for _ in range(200)]
+
+    assert all(len(s) == 7 and set(s) <= {"0", "1"} for s in secrets)
+    # H + measure: each bit is 1 about half the time (200 draws, wide margin to stay non-flaky).
+    for i in range(7):
+        ones = sum(s[i] == "1" for s in secrets)
+        assert 60 < ones < 140
+
+
+@pytest.mark.parametrize("n", [6, 11])
+def test_bv_secret_rejects_bad_qubit_count(client: TestClient, n: int) -> None:
+    assert client.get("/api/bv/secret", params={"n": n}).status_code == 422
