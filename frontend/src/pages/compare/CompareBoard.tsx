@@ -1,11 +1,13 @@
-// Compare board: classical vs quantum cost (from the backend), the player's saved results, and a slot for the Noise tab (D-8).
+// Compare board: classical vs quantum cost (from the backend), the player's saved results, and the noise sweep.
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useResults } from "../../shared/store/results";
 import { pct } from "../../shared/ui/format";
 import Parrot from "../../shared/ui/Parrot";
 import { MATCH_TYPES, NOISE_PROFILES, type GameId, type MatchType } from "../../shared/types";
-import { loadCosts, type CostRow } from "./cost";
+import { GAME_ART } from "../../shared/ui/art";
+import { COST_QUBITS, loadCosts, type CostRow } from "./cost";
+import NoiseTab, { Bone } from "./NoiseTab";
 
 const GAMES: { value: GameId; label: string }[] = [
   { value: "grover", label: "Treasure Hunt" },
@@ -44,7 +46,7 @@ export default function CompareBoard() {
         <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} className="flex flex-col gap-3">
           {tab === "cost" && <CostTab />}
           {tab === "results" && <ResultsTab />}
-          {tab === "noise" && <Empty>The noise sweep (success rate vs error rate) is coming soon.</Empty>}
+          {tab === "noise" && <NoiseTab />}
         </div>
       </section>
     </>
@@ -61,6 +63,45 @@ function Empty({ children }: { children: ReactNode }) {
 }
 
 // ---------- Cost ----------
+
+/** One game's cost table: its columns, and which one is the quantum algorithm (shown in gold). */
+type CostPanel = {
+  alg: GameId;
+  algorithm: string;
+  game: string;
+  columns: { label: string; value: (r: CostRow) => number; quantum?: boolean }[];
+};
+
+const COST_PANELS: CostPanel[] = [
+  {
+    alg: "grover",
+    algorithm: "Grover's search",
+    game: "Treasure Hunt",
+    columns: [
+      { label: "Linear search (worst)", value: (r) => r.grover.classical },
+      { label: "Grover rounds", value: (r) => r.grover.quantum, quantum: true },
+    ],
+  },
+  {
+    alg: "bv",
+    algorithm: "Bernstein–Vazirani",
+    game: "Secret Code",
+    columns: [
+      { label: "Classical queries", value: (r) => r.bv.classical },
+      { label: "BV queries", value: (r) => r.bv.quantum, quantum: true },
+    ],
+  },
+  {
+    alg: "qft",
+    algorithm: "Quantum Fourier transform",
+    game: "Melody Detective",
+    columns: [
+      { label: "DFT", value: (r) => r.qft.dft },
+      { label: "FFT", value: (r) => r.qft.fft },
+      { label: "QFT gates", value: (r) => r.qft.quantum, quantum: true },
+    ],
+  },
+];
 
 function CostTab() {
   const [rows, setRows] = useState<CostRow[] | null>(null);
@@ -83,7 +124,7 @@ function CostTab() {
     <>
       <div>
         <h2 className="m-0 text-xl font-bold">Classical vs quantum cost</h2>
-        <p className="m-0 text-ink-soft">Steps each side needs for n qubits (N = 2ⁿ items). Numbers come from the backend.</p>
+        <p className="m-0 text-sm text-ink-soft">Steps each side needs for n qubits (N = 2ⁿ items). Numbers come from the backend.</p>
       </div>
       {error ? (
         <p className="m-0 flex items-center gap-3 rounded-xl bg-neg/20 px-4 py-2 font-bold" role="alert">
@@ -92,49 +133,69 @@ function CostTab() {
             Try again
           </button>
         </p>
-      ) : !rows ? (
-        <p className="m-0 text-ink-soft motion-safe:animate-pulse">Asking the backend…</p>
       ) : (
-        <div className="overflow-auto rounded-xl border-2 border-opt-line">
-          <table className={`${TABLE} text-right [&_th:first-child]:text-left [&_td:first-child]:text-left`}>
-            <thead className="bg-chip font-display">
-              <tr>
-                <th rowSpan={2}>n · N</th>
-                <th colSpan={2} className="!text-center">Treasure Hunt · search</th>
-                <th colSpan={2} className="!text-center">Secret Code · queries</th>
-                <th colSpan={3} className="!text-center">Melody Detective · steps / gates</th>
-              </tr>
-              <tr className="text-xs">
-                <th>Linear search (worst)</th>
-                <th>Grover rounds</th>
-                <th>Classical</th>
-                <th>BV</th>
-                <th>DFT</th>
-                <th>FFT</th>
-                <th>QFT gates</th>
-              </tr>
-            </thead>
-            <tbody className={`${BODY} font-mono [&_td:nth-child(3)]:font-bold [&_td:nth-child(5)]:font-bold [&_td:nth-child(8)]:font-bold`}>
-              {rows.map((r) => (
-                <tr key={r.n}>
-                  <td>
-                    {r.n} · {fmt(r.N)}
-                  </td>
-                  <td>{fmt(r.grover.classical)}</td>
-                  <td>{fmt(r.grover.quantum)}</td>
-                  <td>{fmt(r.bv.classical)}</td>
-                  <td>{fmt(r.bv.quantum)}</td>
-                  <td>{fmt(r.qft.dft)}</td>
-                  <td>{fmt(r.qft.fft)}</td>
-                  <td>{fmt(r.qft.quantum)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="grid gap-3 md:grid-cols-3">
+          {COST_PANELS.map((p) => (
+            <CostCard key={p.alg} panel={p} rows={rows} />
+          ))}
         </div>
       )}
-      <p className="m-0 text-xs text-ink-soft">Quantum columns in bold. Grover grows with √N, BV stays at 1 query, QFT gates grow with n².</p>
+      <p className="m-0 text-xs text-ink-soft">Quantum columns in gold. Grover grows with √N, BV stays at 1 query, QFT gates grow with n².</p>
     </>
+  );
+}
+
+/** One game: pirate icon, names, and a small table. While loading, grey rows of the same size stand in for the numbers. */
+function CostCard({ panel, rows }: { panel: CostPanel; rows: CostRow[] | null }) {
+  return (
+    <section className="flex flex-col gap-3 rounded-xl border-2 border-opt-line bg-opt p-3">
+      <header className="flex items-center gap-3">
+        <img src={GAME_ART[panel.alg]} alt="" className="size-10 flex-none object-contain" draggable={false} />
+        <div className="min-w-0 leading-tight">
+          <p className="m-0 text-xs text-ink-soft">{panel.algorithm}</p>
+          <h3 className="m-0 font-display text-lg font-bold">{panel.game}</h3>
+        </div>
+      </header>
+      <div className="overflow-hidden rounded-lg border-2 border-opt-line">
+        <table className="w-full border-collapse text-right text-sm tabular-nums" aria-busy={!rows}>
+          <thead className="bg-chip font-display text-xs leading-tight">
+            <tr>
+              <th className="px-2 py-2 text-left font-semibold">n</th>
+              {panel.columns.map((c) => (
+                <th key={c.label} className={`px-2 py-2 font-semibold ${c.quantum ? "text-gold-d" : ""}`}>
+                  {c.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="bg-paper font-mono [&_td]:border-t [&_td]:border-rule [&_td]:px-2 [&_td]:py-2">
+            {rows
+              ? rows.map((r) => (
+                  <tr key={r.n}>
+                    <td className="text-left">{r.n}</td>
+                    {panel.columns.map((c) => (
+                      <td key={c.label} className={c.quantum ? "bg-gold-l/40 font-bold text-gold-d" : ""}>
+                        {fmt(c.value(r))}
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              : COST_QUBITS.map((n) => (
+                  <tr key={n}>
+                    <td>
+                      <Bone className="h-5 w-6" />
+                    </td>
+                    {panel.columns.map((c) => (
+                      <td key={c.label} className={c.quantum ? "bg-gold-l/40" : ""}>
+                        <Bone className="ml-auto h-5 w-12" />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 
