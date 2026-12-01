@@ -6,7 +6,10 @@ import { useResults } from "../../shared/store/results";
 
 // The backend isn't called: run() is a mock that answers with a response shaped like the real one.
 const run = vi.hoisted(() => vi.fn());
-vi.mock("../../shared/api/run", () => ({ createRunner: () => run }));
+vi.mock("../../shared/api/run", () => ({ createRunner: () => run, isOffline: () => false, OFFLINE_MESSAGE: "" }));
+// The secret normally comes from the backend's H + measure circuit; here it's a fixed random-looking code.
+const getSecret = vi.hoisted(() => vi.fn());
+vi.mock("../../shared/api/client", () => ({ api: { get: getSecret } }));
 
 function fakeResponse(body: { ops: string[]; secret: string }): RunResponse {
   const hit = parseInt(body.secret, 2);
@@ -30,23 +33,37 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 
 beforeEach(() => {
   run.mockReset();
+  getSecret.mockReset();
+  getSecret.mockResolvedValue({ secret: "0110101" });
   run.mockImplementation(async (body) => fakeResponse(body));
   useBv.getState().configure(DEFAULT_SETTINGS);
   useResults.setState({ results: [] });
 });
 
 describe("BV store", () => {
-  it("starts with a random 7-bit secret and asks for the starting state", async () => {
-    useBv.getState().begin("match");
-    expect(useBv.getState().secret).toMatch(/^[01]{7}$/);
+  it("starts with the backend's quantum-random 7-bit secret and asks for the starting state", async () => {
+    await useBv.getState().begin("match");
+    expect(getSecret).toHaveBeenCalledWith("/bv/secret?n=7");
+    expect(useBv.getState().secret).toBe("0110101");
     expect(lastBody().ops).toEqual([]);
     await flush();
     expect(useBv.getState().response).not.toBeNull();
   });
 
+  it("if the secret can't be fetched, it shows the error and Try again asks again", async () => {
+    getSecret.mockRejectedValueOnce(new Error("boom"));
+    await useBv.getState().begin("match");
+    expect(useBv.getState()).toMatchObject({ secret: null, error: "boom", loading: false });
+    expect(run).not.toHaveBeenCalled();
+
+    useBv.getState().retry();
+    await flush();
+    expect(useBv.getState()).toMatchObject({ secret: "0110101", error: null });
+  });
+
   it("learn mode can change the secret until play starts; a match can't", async () => {
     const g = useBv.getState();
-    g.begin("learn");
+    await g.begin("learn");
     g.setSecret("1011001");
     g.setSecret("101"); // wrong length: ignored
     await flush();
@@ -55,7 +72,7 @@ describe("BV store", () => {
     g.setSecret("0000001");
     expect(useBv.getState().secret).toBe("1011001");
 
-    g.begin("match");
+    await g.begin("match");
     const hidden = useBv.getState().secret;
     g.setSecret("0000001");
     expect(useBv.getState().secret).toBe(hidden);
@@ -63,7 +80,7 @@ describe("BV store", () => {
 
   it("sends the whole op list on every change; undo and reset shorten it", async () => {
     const g = useBv.getState();
-    g.begin("match");
+    await g.begin("match");
     await flush();
     g.apply("h_all");
     g.apply("oracle");
@@ -76,8 +93,8 @@ describe("BV store", () => {
 
   it("buttons wait for the first answer, and nothing goes after measure", async () => {
     const g = useBv.getState();
-    g.begin("match");
-    g.apply("h_all"); // no response yet
+    void g.begin("match");
+    g.apply("h_all"); // no secret or response yet
     expect(useBv.getState().ops).toEqual([]);
     await flush();
     g.apply("measure");
@@ -93,7 +110,7 @@ describe("BV store", () => {
   });
 
   it("stops at the backend's op limit, keeping room for measure", async () => {
-    useBv.getState().begin("match");
+    await useBv.getState().begin("match");
     await flush();
     const s = { ...useBv.getState(), ops: Array(9).fill("h_all") };
     expect(canApply(s, "oracle")).toBe(false);
@@ -102,7 +119,7 @@ describe("BV store", () => {
 
   it("a failed click is undone and shows the error; Try again resends", async () => {
     const g = useBv.getState();
-    g.begin("match");
+    await g.begin("match");
     await flush();
     run.mockRejectedValueOnce(new Error("Start the backend to play"));
     g.apply("oracle");
@@ -117,7 +134,7 @@ describe("BV store", () => {
 
   it("reads probabilities mid-game from the last step, and the answer after measure", async () => {
     const g = useBv.getState();
-    g.begin("learn");
+    await g.begin("learn");
     g.setSecret("1011001");
     await flush();
     expect(probabilities(useBv.getState())).toEqual([]); // no gates yet
@@ -137,9 +154,9 @@ describe("BV store", () => {
 });
 
 describe("BV matches", () => {
-  const play = (match: "user-quantum" | "bot-quantum" | "user-bot-quantum") => {
+  const play = async (match: "user-quantum" | "bot-quantum" | "user-bot-quantum") => {
     useBv.getState().configure({ ...DEFAULT_SETTINGS, match });
-    useBv.getState().begin("match");
+    await useBv.getState().begin("match");
   };
 
   it("the classical oracle answers s·x mod 2", () => {
@@ -150,7 +167,7 @@ describe("BV matches", () => {
   });
 
   it("You vs Quantum: you ask and guess, then quantum runs the textbook circuit", async () => {
-    play("user-quantum");
+    await play("user-quantum");
     await flush();
     const g = useBv.getState();
     g.apply("h_all"); // the circuit isn't yours in this match
@@ -176,7 +193,7 @@ describe("BV matches", () => {
   });
 
   it("a wrong guess loses even with fewer questions", async () => {
-    play("user-quantum");
+    await play("user-quantum");
     await flush();
     const secret = useBv.getState().secret!;
     useBv.getState().submitGuess(secret.replace(/./, (b) => (b === "1" ? "0" : "1")));
@@ -187,7 +204,7 @@ describe("BV matches", () => {
   });
 
   it("Bot vs Quantum: you drive the circuit, the bot comes from the backend", async () => {
-    play("bot-quantum");
+    await play("bot-quantum");
     await flush();
     const g = useBv.getState();
     g.ask("1000000"); // no questions in this match
@@ -209,7 +226,7 @@ describe("BV matches", () => {
   });
 
   it("You vs Bot vs Quantum: you go first, then both are revealed", async () => {
-    play("user-bot-quantum");
+    await play("user-bot-quantum");
     await flush();
     useBv.getState().submitGuess(useBv.getState().secret!);
     await flush();
@@ -217,7 +234,7 @@ describe("BV matches", () => {
   });
 
   it("You vs Bot vs Quantum: the bot asks one bit after each of your questions, n at most", async () => {
-    play("user-bot-quantum");
+    await play("user-bot-quantum");
     await flush();
     const secret = useBv.getState().secret!;
     expect(botQuestions(useBv.getState())).toEqual([]);
@@ -232,14 +249,14 @@ describe("BV matches", () => {
   });
 
   it("the bot only plays in the three-way match", async () => {
-    play("user-quantum");
+    await play("user-quantum");
     await flush();
     useBv.getState().ask("1000000");
     expect(botQuestions(useBv.getState())).toEqual([]);
   });
 
   it("learn mode never produces a match result", async () => {
-    useBv.getState().begin("learn");
+    await useBv.getState().begin("learn");
     await flush();
     for (const op of ["h_all", "oracle", "h_all", "measure"] as const) {
       useBv.getState().apply(op);

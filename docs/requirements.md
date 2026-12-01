@@ -92,7 +92,7 @@ validation of inputs · correctness tests · reference checks.
 ### 3.3 Hidden information
 - In a **match**, the Grover target, BV secret and QFT tune are **hidden** from the user until the result screen.
 - In **Learn mode** (practice), the user may choose and see the target/secret.
-- The frontend picks the hidden value at random and sends it in the request. The UI must not display it before the result.
+- The frontend picks the hidden value at random and sends it in the request (BV: the secret comes from `GET /api/bv/secret?n=`, which runs H on every qubit and measures once). The UI must not display it before the result.
 
 ---
 
