@@ -2,7 +2,7 @@
 // Note k shows up at bin k and at its mirror N − k. Grows to fill the board (like Treasure Hunt's chests).
 
 import { pct } from "../../../shared/ui/format";
-import { fold } from "../tunes";
+import { fold, noteName } from "../tunes";
 
 interface Props {
   size: number;
@@ -16,14 +16,14 @@ interface Props {
 
 const W = 600;
 const H = 200;
-const FRAME = "relative min-h-[150px] flex-1 rounded-lg border-2 border-rule bg-paper";
+const FRAME = "relative min-h-[110px] flex-1 rounded-lg border-2 border-rule bg-paper";
 const NOTE = "absolute inset-0 m-0 grid place-items-center px-4 text-center text-[13px] font-semibold text-ink-soft";
 
 export default function Spectrum({ size, probabilities, notes, measured, hidden }: Props) {
   const header = (
     <figcaption className="flex justify-between text-xs text-ink-soft">
       <span className="font-display text-[13px] font-semibold text-ink">Spectrum · chance of each frequency bin</span>
-      {measured !== null && <span>measured bin {measured} → note {fold(measured, size)}</span>}
+      {measured !== null && <span>measured bin {measured} → {noteName(fold(measured, size))}</span>}
     </figcaption>
   );
 
@@ -65,7 +65,7 @@ export default function Spectrum({ size, probabilities, notes, measured, hidden 
               style={{ transform: `scaleY(${p / max})`, transformBox: "fill-box", transformOrigin: "bottom" }}
               className={`transition-transform duration-500 ease-out ${bin === measured ? "fill-neg" : isNote(bin) ? "fill-gold-d" : "fill-sea"}`}
             >
-              <title>{`Bar ${bin}: ${pct(p)}${isNote(bin) ? ` (note ${fold(bin, size)})` : ""}`}</title>
+              <title>{`Bar ${bin}: ${pct(p)}${isNote(bin) ? ` (${noteName(fold(bin, size))})` : ""}`}</title>
             </rect>
           ))}
           {measured !== null && <line x1={(measured + 0.5) * bar} y1="0" x2={(measured + 0.5) * bar} y2={H} className="stroke-neg" strokeWidth="2" vectorEffect="non-scaling-stroke" />}

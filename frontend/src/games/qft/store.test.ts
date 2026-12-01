@@ -6,9 +6,10 @@ import { qiskitCode } from "./components/CircuitCard";
 import { layerRotations, rDeg } from "./components/PhaseView";
 import { columns } from "./components/QftCircuit";
 import { axisTicks, peakBins } from "./components/Spectrum";
+import { noteHz, playTune, stopTune } from "./sound";
 import { hintFor } from "./components/CoachCard";
-import { canApply, correctOrder, foundNote, gatesSoFar, matchResult, measuredBin, noteChance, probabilities, progress, turn, useQft } from "./store";
-import { TUNES, fold, waveform } from "./tunes";
+import { canApply, correctOrder, foundNote, gatesSoFar, matchResult, measuredBin, noteChance, probabilities, progress, turn, useQft, userCorrect, userSteps } from "./store";
+import { KEYS, TUNES, fold, noteName, noteNames, resonance, waveform } from "./tunes";
 
 // The backend isn't called: run() is a mock that answers with a response shaped like the real one.
 const run = vi.hoisted(() => vi.fn());
@@ -50,6 +51,20 @@ beforeEach(() => {
 describe("tunes", () => {
   it("every built-in tune fits every qubit count (1 ≤ k < N/2 at n = 7)", () => {
     for (const t of TUNES) for (const k of t.notes) expect(k >= 1 && k < 64).toBe(true);
+  });
+
+  it("names notes like the piano keys (k × 110 Hz), and every tune note has a key", () => {
+    expect(KEYS).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect([1, 2, 3, 4, 5, 6, 12].map(noteName)).toEqual(["A2", "A3", "E4", "A4", "C♯5", "E5", "E6"]);
+    expect(noteName(13)).toBe("1430 Hz");
+    expect(noteNames([6, 4, 5])).toBe("A4, C♯5, E5"); // the Chord tune: an A major chord
+    for (const t of TUNES) for (const k of t.notes) expect(KEYS).toContain(k);
+  });
+
+  it("a tuning fork matches fully on the tune's notes and not at all on others", () => {
+    const chord = [4, 5, 6];
+    expect(resonance(chord, 5, N)).toBeCloseTo(1);
+    expect(resonance(chord, 7, N)).toBeCloseTo(0);
   });
 
   it("fold maps a bin and its mirror to the same note", () => {
@@ -133,7 +148,7 @@ describe("QFT store", () => {
   });
 
   it("reads probabilities, chance, gates and the measured note from the response", async () => {
-    q().begin("learn"); // first tune: Low hum, note 3
+    q().begin("learn"); // first tune: Low hum, note 1 (A2)
     await flush();
     expect(probabilities(q())).toEqual([]); // starting state: no step yet
     q().apply("qft_layer");
@@ -143,10 +158,10 @@ describe("QFT store", () => {
     expect(noteChance(q())).toBeCloseTo(1);
     expect(gatesSoFar(q())).toBe(7 + 6 + 3); // two layers + one swap of ⌊7/2⌋ gates
 
-    answerBin = N - 3; // the mirror bin still counts as note 3
+    answerBin = N - 1; // the mirror bin still counts as note 1
     q().apply("measure");
     await flush();
-    expect(measuredBin(q())).toBe(N - 3);
+    expect(measuredBin(q())).toBe(N - 1);
     expect(foundNote(q())).toBe(true);
   });
 });
@@ -192,12 +207,13 @@ describe("You vs Bot vs Quantum (S-6)", () => {
     q().finishBot(); // ignored: it's not the bot's turn yet
     expect(q().botDone).toBe(false);
 
-    const note = q().tune!.notes[0];
-    q().guess(note);
+    q().strike(q().tune!.notes[0]);
+    nameAll();
+    q().submit();
     expect(turn(q())).toBe("bot");
     expect(q().ops).toEqual([]); // quantum waits for the bot
 
-    answerBin = note;
+    answerBin = q().tune!.notes[0];
     q().finishBot();
     expect(turn(q())).toBe("quantum");
     expect(lastBody().ops).toEqual(correctOrder(7));
@@ -205,61 +221,104 @@ describe("You vs Bot vs Quantum (S-6)", () => {
     expect(turn(q())).toBe("done");
   });
 
-  it("giving up also hands over to the bot first", () => {
-    q().giveUp();
+  it("submitting with nothing picked also hands over to the bot first", () => {
+    q().submit();
     expect(turn(q())).toBe("bot");
     expect(q().ops).toEqual([]);
   });
 
   it("saves all three competitors", async () => {
-    answerBin = q().tune!.notes[0];
-    q().guess(q().tune!.notes[0]);
+    useChord();
+    answerBin = 4;
+    q().strike(4);
+    nameAll(); // 4 was struck; 5 and 6 are checked on submit
+    q().submit();
     q().finishBot();
     await flush();
     expect(matchResult(q())?.results.map((r) => r.competitor)).toEqual(["user", "bot", "quantum"]);
-    expect(useResults.getState().results).toMatchObject([{ match: "user-bot-quantum", steps: { user: 1, bot: 896, quantum: 31 } }]);
+    expect(useResults.getState().results).toMatchObject([{ match: "user-bot-quantum", steps: { user: 3 * 128, bot: 896, quantum: 31 } }]);
   });
 });
 
-describe("You vs Quantum", () => {
+/** Pick exactly the tune's notes on the keys. */
+const nameAll = () => q().tune!.notes.forEach((k) => q().togglePick(k));
+
+/** Make the hidden tune the Chord (A4, C♯5, E5 = notes 4, 5, 6), so step counts are known. */
+const useChord = () => useQft.setState({ tune: TUNES.find((t) => t.id === "chord")! });
+
+describe("You vs Quantum: tuning forks and keys", () => {
   beforeEach(async () => {
     q().configure({ ...DEFAULT_SETTINGS, match: "user-quantum" });
     q().begin("match");
     await flush();
   });
-  const miss = () => [...Array(63).keys()].map((i) => i + 1).find((k) => !q().tune!.notes.includes(k))!;
 
-  it("the player can't drive the circuit; quantum waits for the guesses", () => {
+  it("the player can't drive the circuit; quantum waits for the answer", () => {
     q().apply("qft_layer");
     expect(q().ops).toEqual([]);
   });
 
-  it("each check is a step; finding a note starts quantum's full circuit", async () => {
-    const wrong = miss();
-    q().guess(wrong);
-    q().guess(wrong); // a repeat doesn't count
-    q().guess(0); // out of range
-    q().guess(64); // out of range at n = 7 (notes are 1 … 63)
-    expect(q().guesses).toEqual([wrong]);
-    expect(q().ops).toEqual([]);
-
-    const right = q().tune!.notes[0];
-    q().guess(right);
-    expect(lastBody().ops).toEqual(correctOrder(7));
-    answerBin = right;
-    await flush();
-    q().guess(miss()); // ignored: the player's turn is over
-    expect(matchResult(q())?.results[0]).toEqual({ competitor: "user", steps: 2, correct: true });
+  it("each strike costs N operations; only keys A2 … E6 can be struck or picked", () => {
+    q().strike(4);
+    q().strike(4); // striking again costs again
+    q().strike(0); // not a key
+    q().strike(13); // not a key
+    q().togglePick(99);
+    expect(q().struck).toEqual([4, 4]);
+    expect(q().picked).toEqual([]);
+    expect(userSteps(q())).toBe(2 * 128);
   });
 
-  it("giving up hands the turn to quantum and the player is not correct", async () => {
-    q().guess(miss());
-    q().giveUp();
+  it("tapping a key picks it, tapping again unpicks it", () => {
+    q().togglePick(6);
+    q().togglePick(4);
+    expect(q().picked).toEqual([4, 6]);
+    q().togglePick(6);
+    expect(q().picked).toEqual([4]);
+  });
+
+  it("naming every note exactly is correct; submit starts quantum's full circuit", async () => {
+    useChord();
+    q().strike(4);
+    nameAll();
+    expect(userCorrect(q())).toBe(true);
+    q().submit();
     expect(lastBody().ops).toEqual(correctOrder(7));
+    q().strike(1); // ignored: the player's turn is over
+    q().togglePick(12);
+    answerBin = 4;
+    await flush();
+    expect(matchResult(q())?.results[0]).toEqual({ competitor: "user", steps: 3 * 128, correct: true });
+  });
+
+  it("picking and submitting without striking still costs N per note (a blind guess is never free)", async () => {
+    useChord();
+    nameAll();
+    expect(userSteps(q())).toBe(3 * 128);
+    q().strike(5); // a picked note that is then struck is only paid once
+    expect(userSteps(q())).toBe(3 * 128);
+    q().strike(9); // a struck note that isn't picked still costs
+    expect(userSteps(q())).toBe(4 * 128);
+    q().submit();
+    answerBin = 4;
+    await flush();
+    expect(matchResult(q())?.results[0].steps).toBe(4 * 128);
+  });
+
+  it("a missing or extra note is wrong", async () => {
+    useChord();
+    const extra = KEYS.find((k) => !q().tune!.notes.includes(k))!;
+    nameAll();
+    q().togglePick(extra);
+    expect(userCorrect(q())).toBe(false);
+    q().togglePick(extra);
+    q().togglePick(q().tune!.notes[0]); // now one is missing
+    expect(userCorrect(q())).toBe(false);
+    q().submit();
     answerBin = q().tune!.notes[0];
     await flush();
     const result = matchResult(q());
-    expect(result?.results[0]).toEqual({ competitor: "user", steps: 1, correct: false });
+    expect(result?.results[0]).toEqual({ competitor: "user", steps: 2 * 128, correct: false }); // C♯5 + E5 checked
     expect(result?.winner).toBe("quantum");
   });
 });
@@ -288,14 +347,18 @@ describe("Saving results (S-5)", () => {
     expect(useResults.getState().results).toEqual([]);
   });
 
-  it("You vs Quantum saves the player's checks", async () => {
+  it("You vs Quantum saves the player's operations (tests × N)", async () => {
     q().configure({ ...DEFAULT_SETTINGS, match: "user-quantum" });
     q().begin("match");
     await flush();
-    answerBin = q().tune!.notes[0];
-    q().guess(q().tune!.notes[0]);
+    useChord();
+    answerBin = 4;
+    q().strike(2);
+    q().strike(5);
+    nameAll(); // struck 2 and 5; 4 and 6 are checked on submit
+    q().submit();
     await flush();
-    expect(useResults.getState().results).toMatchObject([{ match: "user-quantum", steps: { user: 1, quantum: 31 } }]);
+    expect(useResults.getState().results).toMatchObject([{ match: "user-quantum", steps: { user: 4 * 128, quantum: 31 } }]);
   });
 
   it("a decided match can't be undone, and Play again starts a fresh one", async () => {
@@ -308,7 +371,9 @@ describe("Saving results (S-5)", () => {
 
     q().begin("match"); // Play again
     expect(q().ops).toEqual([]);
-    expect(q().guesses).toEqual([]);
+    expect(q().struck).toEqual([]);
+    expect(q().picked).toEqual([]);
+    expect(q().submitted).toBe(false);
     expect(matchResult(q())).toBeNull();
   });
 });
@@ -320,6 +385,20 @@ describe("Qiskit code tab", () => {
     expect(hidden).toContain("notes = ...");
     expect(hidden).not.toMatch(/notes = \[/);
     expect(qiskitCode(7, [], [4, 10, 20])).toContain("notes = [4, 10, 20]");
+  });
+});
+
+describe("Tune sound", () => {
+  it("plays note k at k × 110 Hz, so the key names are the real pitch", () => {
+    expect(noteHz(1)).toBe(110); // A2 (Low hum)
+    expect(noteHz(4)).toBe(440); // A4, concert pitch
+    expect(noteHz(8)).toBe(880); // A5 (Whistle)
+    for (const t of TUNES) for (const k of t.notes) expect(noteHz(k) >= 100 && noteHz(k) <= 2000).toBe(true);
+  });
+
+  it("never throws without an audio device (here: no AudioContext at all)", () => {
+    expect(playTune([3])).toBe(false);
+    expect(() => stopTune()).not.toThrow();
   });
 });
 
@@ -386,10 +465,14 @@ describe("Coach hints", () => {
 
   it("guides the player's guessing turn, then reveals the notes", () => {
     const match = { ...base, mode: "match" as const };
-    expect(hintFor({ ...match, solving: { checks: 0, found: false, gaveUp: false } }).title).toBe("Find a note by ear");
-    expect(hintFor({ ...match, solving: { checks: 2, found: true, gaveUp: false } }).kicker).toBe("Quantum's turn");
-    const done = hintFor({ ...match, layers: 7, swaps: 1, measuredNote: 3, found: true, solving: { checks: 2, found: true, gaveUp: false }, bot: { algorithm: "fft", steps: 896 } });
-    expect(done.body).toMatch(/notes were 3/);
+    const turn0 = { strikes: 0, cost: 0, picked: [], correct: false, submitted: false };
+    expect(hintFor({ ...match, solving: turn0 }).title).toBe("Name every note in the sound");
+    expect(hintFor({ ...match, solving: { ...turn0, strikes: 2, cost: 256, picked: [4, 6] } }).title).toBe("You picked A4, E5");
+    expect(hintFor({ ...match, solving: { ...turn0, picked: [1], correct: true, submitted: true } }).kicker).toBe("Quantum's turn");
+    const done = hintFor({ ...match, notes: [4, 5, 6], layers: 7, swaps: 1, measuredNote: 5, found: true, solving: { strikes: 3, cost: 384, picked: [4, 5, 6], correct: true, submitted: true }, bot: { algorithm: "fft", steps: 896 } });
+    expect(done.title).toBe("Quantum measured C♯5");
+    expect(done.body).toMatch(/notes were A4, C♯5, E5/);
+    expect(done.body).toMatch(/384 operations/);
     expect(done.body).toMatch(/FFT took 896 steps/);
   });
 });
