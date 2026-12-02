@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { pct } from "../../../shared/ui/format";
 import Parrot from "../../../shared/ui/Parrot";
+import { noteName, noteNames } from "../tunes";
 
 export interface CoachState {
   mode: "learn" | "match";
@@ -18,8 +19,8 @@ export interface CoachState {
   /** Measured note (bin folded), or null before measuring. */
   measuredNote: number | null;
   found: boolean | null;
-  /** You vs Quantum: the player checks notes, then quantum runs by itself. */
-  solving?: { checks: number; found: boolean; gaveUp: boolean; botTurn?: boolean };
+  /** You vs Quantum: the player strikes tuning forks and names the notes, then quantum runs by itself. */
+  solving?: { strikes: number; cost: number; picked: number[]; correct: boolean; submitted: boolean; botTurn?: boolean };
   /** Bot's steps, from the backend (matches with a bot). */
   bot?: { algorithm: string; steps: number };
 }
@@ -31,7 +32,7 @@ interface Hint {
   next?: ReactNode;
 }
 
-const list = (notes: number[]) => notes.join(", ");
+const list = noteNames;
 
 /** Why the current (off-path) circuit won't show the notes cleanly. */
 function offPath(s: CoachState): { title: string; reason: string } {
@@ -46,23 +47,24 @@ export function hintFor(s: CoachState): Hint {
   const botLine = s.bot ? ` The bot's ${s.bot.algorithm.toUpperCase()} took ${s.bot.steps.toLocaleString()} steps.` : "";
 
   if (s.solving) {
-    const { checks, found, gaveUp, botTurn } = s.solving;
-    const qs = `${checks} check${checks === 1 ? "" : "s"}`;
-    if (!found && !gaveUp)
-      return checks === 0
-        ? { kicker: "Your turn", title: "Find a note by ear", body: "Look at the waveform: a note k makes the wave repeat k times across the window. Type a note and press Check note. Each check is one step.", next: <>Tip: count the <b>big repeats</b> in the wave</> }
-        : { kicker: qs, title: "Not that one, keep going", body: `A classical search checks notes one by one. There are ${2 ** (s.n - 1) - 1} possible notes.`, next: <>Type another note, or press <b>Give up</b></> };
+    const { strikes, cost, picked, correct, submitted, botTurn } = s.solving;
+    const N = 2 ** s.n;
+    const ops = `${cost.toLocaleString()} operations`;
+    if (!submitted)
+      return strikes === 0
+        ? { kicker: "Your turn", title: "Name every note in the sound", body: `Pick a tuning fork and press Strike: it tests that note against all ${N} samples, and its key shows how strongly it matched. Each strike costs ${N} operations.`, next: <>Tip: press <b>▶ Play tune</b> to listen first</> }
+        : { kicker: `${strikes} strike${strikes === 1 ? "" : "s"} · ${ops}`, title: picked.length ? `You picked ${list(picked)}` : "Tap the keys that matched", body: "A tall bar means the fork matched the sound, so that note is probably in it. Testing every note one by one is how a classical computer does it.", next: <>Tap the keys you believe in, then <b>Submit my answer</b></> };
     if (botTurn)
       return {
         kicker: "Bot's turn",
-        title: found ? "Your turn is done. Now the bot plays" : "Bot's turn",
-        body: `A classical computer can't guess: it computes every frequency bin of all ${2 ** s.n} samples (a DFT or FFT), then picks the strongest one.`,
+        title: "Your turn is done. Now the bot plays",
+        body: `A classical computer computes every frequency bin of all ${N} samples (a DFT or FFT), then picks the strongest one.`,
       };
-    if (s.measuredNote === null) return { kicker: "Quantum's turn", title: found ? "You found one! Now quantum plays" : "Quantum's turn", body: `It runs all ${s.n} layers, the swap and a measurement on the simulator.` };
+    if (s.measuredNote === null) return { kicker: "Quantum's turn", title: correct ? "You named them all! Now quantum plays" : "Quantum's turn", body: `It runs all ${s.n} layers, the swap and a measurement on the simulator.` };
     return {
       kicker: "Revealed",
-      title: s.found ? `Quantum measured note ${s.measuredNote}` : `Quantum missed: note ${s.measuredNote}`,
-      body: `The tune's notes were ${list(s.notes)}. You used ${qs}${found ? "" : " and gave up"}.${botLine}`,
+      title: s.found ? `Quantum measured ${noteName(s.measuredNote)}` : `Quantum missed: ${noteName(s.measuredNote)}`,
+      body: `The tune's notes were ${list(s.notes)}. You ${correct ? "named them all" : picked.length ? `picked ${list(picked)}` : "picked none"} for ${ops}.${botLine}`,
     };
   }
 
@@ -70,7 +72,7 @@ export function hintFor(s: CoachState): Hint {
     const full = s.layers === s.n && s.swaps === 1;
     return {
       kicker: "Measured",
-      title: s.found ? `Found note ${s.measuredNote}` : `Note ${s.measuredNote} isn't in the tune`,
+      title: s.found ? `Found ${noteName(s.measuredNote)}` : `${noteName(s.measuredNote)} isn't in the tune`,
       body: s.found
         ? `The tune's notes are ${list(s.notes)}. One measurement gives one note; a classical FFT gives the whole spectrum.${botLine}`
         : `The tune's notes are ${list(s.notes)}. ${full ? "The circuit was right; on a noisy device a reading can still go wrong." : s.layers < s.n ? `Only ${s.layers} of ${s.n} layers were done, so the frequencies were still blurred.` : s.swaps === 0 ? "Without the swap the bits come out reversed, so the peaks were on the wrong bins." : offPath(s).reason}`,

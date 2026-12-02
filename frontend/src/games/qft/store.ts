@@ -7,7 +7,7 @@ import { buildMatchResult, type MatchResult } from "../../shared/sim/match";
 import { createRng, randomInt } from "../../shared/sim/rng";
 import { useResults } from "../../shared/store/results";
 import type { GameSettings } from "../../shared/types";
-import { TUNES, fold, type BuiltInTune } from "./tunes";
+import { KEYS, TUNES, fold, type BuiltInTune } from "./tunes";
 
 export type QftOp = "qft_layer" | "swap" | "measure";
 /** learn: the player picks and sees the tune · match: the tune's notes are hidden until the end. */
@@ -27,10 +27,12 @@ interface QftState {
   error: string | null;
   /** Which classical algorithm the bot uses. Kept between matches. */
   classical: Classical;
-  /** You vs Quantum: the notes the player checked, in order. */
-  guesses: number[];
-  /** You vs Quantum: the player stopped guessing without finding a note. */
-  gaveUp: boolean;
+  /** You vs Quantum: the tuning forks the player struck (tested), in order. Each costs N operations. */
+  struck: number[];
+  /** You vs Quantum: the keys the player thinks are in the sound. */
+  picked: number[];
+  /** You vs Quantum: the player submitted their answer; their turn is over. */
+  submitted: boolean;
   /** You vs Bot vs Quantum: the bot's turn has been shown, so quantum can play. */
   botDone: boolean;
 
@@ -43,10 +45,12 @@ interface QftState {
   apply: (op: QftOp) => void;
   /** Pick the bot's algorithm; only before play starts. */
   setClassical: (classical: Classical) => void;
-  /** You vs Quantum: check one note. Finding one starts quantum's turn. */
-  guess: (note: number) => void;
-  /** You vs Quantum: stop guessing; quantum takes its turn. */
-  giveUp: () => void;
+  /** You vs Quantum: strike the tuning fork of one note to test it against the sound (costs N). */
+  strike: (note: number) => void;
+  /** You vs Quantum: select or unselect a key as one of the tune's notes. */
+  togglePick: (note: number) => void;
+  /** You vs Quantum: lock in the picked keys; then the bot (3-way) and quantum play. */
+  submit: () => void;
   /** You vs Bot vs Quantum: the bot's turn finished on screen; quantum takes its turn. */
   finishBot: () => void;
   undo: () => void;
@@ -59,7 +63,7 @@ interface QftState {
 
 const run = createRunner("qft");
 const rng = createRng();
-const IDLE = { mode: null, tune: null, ops: [], okOps: [], response: null, loading: false, error: null, guesses: [], gaveUp: false, botDone: false };
+const IDLE = { mode: null, tune: null, ops: [], okOps: [], response: null, loading: false, error: null, struck: [], picked: [], submitted: false, botDone: false };
 
 export const useQft = create<QftState>()((set, get) => {
   /** Send the current op list; keeps the last good response while a new one loads. */
@@ -115,24 +119,28 @@ export const useQft = create<QftState>()((set, get) => {
 
     setClassical: (classical) => {
       const s = get();
-      if (classical === s.classical || s.ops.length > 0 || s.guesses.length > 0) return; // fixed once play starts
+      if (classical === s.classical || s.ops.length > 0 || s.struck.length > 0 || s.picked.length > 0) return; // fixed once play starts
       set({ classical });
       void sync();
     },
 
-    guess: (note) => {
+    strike: (note) => {
       const s = get();
-      if (!userSolves(s) || !s.tune || !s.response || guessingOver(s) || !Number.isInteger(note) || s.guesses.includes(note)) return;
-      if (note < 1 || note >= 2 ** (s.settings!.qubits - 1)) return; // notes are 1 … N/2 − 1
-      set({ guesses: [...s.guesses, note] });
-      // Found one: quantum's turn (3-way: the bot plays first, see finishBot).
-      if (userFound(get()) && !threeWay(s)) setOps(correctOrder(s.settings!.qubits));
+      if (turn(s) !== "you" || !s.response || !KEYS.includes(note)) return;
+      set({ struck: [...s.struck, note] }); // striking the same fork again is allowed, and costs N again
     },
 
-    giveUp: () => {
+    togglePick: (note) => {
       const s = get();
-      if (!userSolves(s) || !s.response || guessingOver(s)) return;
-      set({ gaveUp: true });
+      if (turn(s) !== "you" || !KEYS.includes(note)) return;
+      set({ picked: s.picked.includes(note) ? s.picked.filter((k) => k !== note) : [...s.picked, note].sort((a, b) => a - b) });
+    },
+
+    submit: () => {
+      const s = get();
+      if (turn(s) !== "you" || !s.response) return;
+      set({ submitted: true });
+      // Quantum's turn (3-way: the bot plays first, see finishBot).
       if (!threeWay(s)) setOps(correctOrder(s.settings!.qubits));
     },
 
@@ -222,35 +230,42 @@ export function noteChance(s: View): number | null {
 // ---------- Matches ----------
 
 /**
- * True when the player solves it classically (You vs Quantum, You vs Bot vs Quantum): they check notes,
- * then the quantum circuit runs by itself. In Bot vs Quantum the player drives the circuit.
+ * True when the player solves it classically (You vs Quantum, You vs Bot vs Quantum): they strike tuning
+ * forks and name the notes, then the quantum circuit runs by itself. In Bot vs Quantum the player drives the circuit.
  */
 export const userSolves = (s: Pick<QftState, "mode" | "settings">) => s.mode === "match" && s.settings !== null && s.settings.match !== "bot-quantum";
 
 /** True when this match has a classical bot. */
 export const hasBot = (s: Pick<QftState, "mode" | "settings">) => s.mode === "match" && s.settings !== null && s.settings.match !== "user-quantum";
 
-/** True once one of the player's guesses is a note of the tune. */
-export const userFound = (s: Pick<QftState, "guesses" | "tune">) => s.tune !== null && s.guesses.some((k) => s.tune!.notes.includes(k));
+/** The player named the tune exactly: the picked keys are all of its notes and nothing else. */
+export const userCorrect = (s: Pick<QftState, "picked" | "tune">) =>
+  s.tune !== null && s.picked.length === s.tune.notes.length && s.tune.notes.every((k) => s.picked.includes(k));
 
-/** The player's turn is over: they found a note or gave up. */
-export const guessingOver = (s: Pick<QftState, "guesses" | "tune" | "gaveUp">) => userFound(s) || s.gaveUp;
+/**
+ * Notes the player tested: every fork they struck, plus every picked key they never struck (submitting an
+ * answer checks it against the sound too). So a blind guess is never free.
+ */
+export const userTests = (s: Pick<QftState, "struck" | "picked">) => s.struck.length + s.picked.filter((k) => !s.struck.includes(k)).length;
+
+/** The player's classical cost: each test compares one note with all N samples (N operations). */
+export const userSteps = (s: Pick<QftState, "struck" | "picked" | "settings">) => userTests(s) * 2 ** (s.settings?.qubits ?? 0);
 
 /** You vs Bot vs Quantum: the player plays first, then the bot, then quantum (requirements 4). */
 export const threeWay = (s: Pick<QftState, "mode" | "settings">) => s.mode === "match" && s.settings?.match === "user-bot-quantum";
 
 /** Whose turn it is in a match where the player guesses; null in learn mode and Bot vs Quantum. */
-export function turn(s: Pick<QftState, "mode" | "settings" | "guesses" | "tune" | "gaveUp" | "botDone" | "ops" | "response">): "you" | "bot" | "quantum" | "done" | null {
+export function turn(s: Pick<QftState, "mode" | "settings" | "submitted" | "botDone" | "ops" | "response">): "you" | "bot" | "quantum" | "done" | null {
   if (!userSolves(s)) return null;
-  if (!guessingOver(s)) return "you";
+  if (!s.submitted) return "you";
   if (threeWay(s) && !s.botDone) return "bot";
   return measuredBin(s) === null ? "quantum" : "done";
 }
 
 /** The finished match, or null while it's still being played. The winner rule lives in match.ts. */
-export function matchResult(s: Pick<QftState, "mode" | "settings" | "ops" | "response" | "guesses" | "tune">): MatchResult | null {
+export function matchResult(s: Pick<QftState, "mode" | "settings" | "ops" | "response" | "struck" | "picked" | "tune">): MatchResult | null {
   if (s.mode !== "match" || !s.settings || !s.response || measuredBin(s) === null) return null;
-  const user = userSolves(s) ? { steps: s.guesses.length, correct: userFound(s) } : undefined;
+  const user = userSolves(s) ? { steps: userSteps(s), correct: userCorrect(s) } : undefined;
   return buildMatchResult({ game: "qft", match: s.settings.match, qubits: s.settings.qubits, response: s.response, user });
 }
 

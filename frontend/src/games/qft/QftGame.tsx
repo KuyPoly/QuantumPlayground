@@ -23,7 +23,6 @@ import {
   correctOrder,
   foundNote,
   gatesSoFar,
-  guessingOver,
   hasBot,
   isMeasured,
   layersDone,
@@ -36,11 +35,13 @@ import {
   useQft,
   threeWay,
   turn,
-  userFound,
+  userCorrect,
   userSolves,
+  userSteps,
+  userTests,
   type QftOp,
 } from "./store";
-import { TUNES, fold } from "./tunes";
+import { TUNES, fold, noteNames, resonance } from "./tunes";
 
 const INTRO_STEPS: IntroStep[] = [
   { key: "1", name: "Next layer", gate: "H + controlled-phase gates", does: "Adds the next QFT layer: an H on one qubit, then phase gates that mix in the qubits below it.", learn: "Each layer sorts the wave a little more by frequency." },
@@ -68,6 +69,7 @@ const ACTIONS: { op: QftOp; key: string; sub: string }[] = [
 export default function QftGame() {
   const s = useQft();
   const [helpOpen, setHelpOpen] = useState(false);
+  const [fork, setFork] = useState(4); // You vs Quantum: the selected tuning fork (A4)
 
   const found = foundNote(s);
   const result = matchResult(s);
@@ -118,14 +120,16 @@ export default function QftGame() {
   const onPath = progress(s);
   const gates = gatesSoFar(s);
   const solving = userSolves(s); // You vs Quantum: the player checks notes, then quantum plays by itself
-  const guessing = solving && !guessingOver(s);
+  const guessing = solving && !s.submitted;
+  // Each struck fork's match with the sound: the player's own classical test, not a quantum result.
+  const strengths = new Map(s.struck.map((k) => [k, resonance(notes, k, size)]));
   const withBot = hasBot(s);
   const classical = s.response?.classical ?? null;
   const chance = learn ? noteChance(s) : null;
   const success = isMeasured(s) ? s.response?.success_rate : undefined;
   const three = threeWay(s); // You vs Bot vs Quantum: you, then the bot, then quantum
   const whose = turn(s);
-  const turns = three ? ["Your guesses", "Bot's turn", "Quantum's turn"] : ["Your guesses", "Quantum's turn", "Measure"];
+  const turns = three ? ["Your turn", "Bot's turn", "Quantum's turn"] : ["Your turn", "Quantum's turn", "Measure"];
   const turnStep = whose === "you" ? 0 : whose === "bot" ? 1 : whose === "quantum" ? (three ? 2 : 1) : 3;
   const step = solving ? turnStep : isMeasured(s) ? 3 : layers < n ? 0 : swaps === 0 ? 1 : 2;
 
@@ -152,7 +156,7 @@ export default function QftGame() {
               <div className="min-w-0">
                 <b className="block font-display text-[15px] font-semibold">{learn ? "Learn mode" : "Match"}</b>
                 <span className="block truncate text-[13px] text-ink-soft">
-                  {showNotes ? `${s.tune?.name ?? "Tune"} · notes ${notes.join(", ")}` : solving ? `Tune hidden · ${s.guesses.length} note${s.guesses.length === 1 ? "" : "s"} checked` : "Tune hidden"}
+                  {showNotes ? `${s.tune?.name ?? "Tune"} · ${noteNames(notes)}` : solving ? `Tune hidden · ${s.struck.length} fork${s.struck.length === 1 ? "" : "s"} struck · name every note` : "Tune hidden"}
                 </span>
               </div>
               <span className="flex-1" />
@@ -161,7 +165,7 @@ export default function QftGame() {
                 <div className="flex items-center gap-1 text-xs" role="group" aria-label="Bot algorithm">
                   <span className="mr-0.5 text-ink-soft">Bot uses</span>
                   {ALGORITHMS.map((a) => (
-                    <button key={a.value} className="btn h-7 px-2 text-xs" aria-pressed={s.classical === a.value} disabled={s.ops.length > 0 || s.guesses.length > 0 || s.loading} onClick={() => s.setClassical(a.value)} title={`${a.label}: ${a.cost} steps`}>
+                    <button key={a.value} className="btn h-7 px-2 text-xs" aria-pressed={s.classical === a.value} disabled={s.ops.length > 0 || s.struck.length > 0 || s.picked.length > 0 || s.loading} onClick={() => s.setClassical(a.value)} title={`${a.label}: ${a.cost} steps`}>
                       {a.label}
                     </button>
                   ))}
@@ -182,7 +186,9 @@ export default function QftGame() {
                 </button>
               </p>
             )}
-            <div className="deck flex min-h-[420px] flex-col gap-3 px-4 py-3 lg:min-h-0 lg:flex-1">
+            {/* lg: the board fills the card; if a small screen still can't fit it, it scrolls inside instead of cutting off. */}
+            <div className="deck flex min-h-[420px] flex-col gap-2.5 px-4 py-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+
               {learn && (
                 <div className="flex flex-none flex-wrap items-center gap-1.5" role="group" aria-label="Pick a tune">
                   <span className="mr-1 font-display text-[13px] font-semibold text-ink">Tune</span>
@@ -193,17 +199,27 @@ export default function QftGame() {
                   ))}
                 </div>
               )}
-              {solving && (
+              {/* Your turn, then again at the end with the answer marked; the bot's panel takes its place in between. */}
+              {(whose === "you" || whose === "done") && (
                 <GuessPanel
-                  maxNote={size / 2 - 1}
-                  guesses={s.guesses.map((note) => ({ note, hit: notes.includes(note) }))}
+                  size={size}
+                  fork={fork}
+                  onFork={setFork}
+                  strengths={strengths}
+                  tests={userTests(s)}
+                  picked={s.picked}
                   open={guessing && s.response !== null && !s.loading}
-                  onGuess={s.guess}
-                  onGiveUp={s.giveUp}
+                  reveal={guessing ? null : notes}
+                  onStrike={() => {
+                    sfx.click();
+                    s.strike(fork);
+                  }}
+                  onToggle={s.togglePick}
+                  onSubmit={s.submit}
                 />
               )}
               {whose === "bot" && classical && <BotTurn algorithm={s.classical} steps={classical.steps} answer={classical.answer} size={size} onDone={s.finishBot} />}
-              <Waveform notes={notes} size={size} />
+              <Waveform notes={notes} size={size} fork={guessing ? fork : null} />
               <Spectrum size={size} probabilities={probabilities(s)} notes={showNotes ? notes : null} measured={bin} hidden={solving && bin === null} />
               <Layers n={n} layers={layers} swaps={swaps} gatesPerLayer={perLayer} />
             </div>
@@ -281,7 +297,7 @@ export default function QftGame() {
               notes={notes}
               measuredNote={measuredNote}
               found={found}
-              solving={solving ? { checks: s.guesses.length, found: userFound(s), gaveUp: s.gaveUp, botTurn: whose === "bot" } : undefined}
+              solving={solving ? { strikes: s.struck.length, cost: userSteps(s), picked: s.picked, correct: userCorrect(s), submitted: s.submitted, botTurn: whose === "bot" } : undefined}
               bot={withBot && classical && bin !== null ? { algorithm: s.classical, steps: classical.steps } : undefined}
             />
           </div>
