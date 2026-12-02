@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "http://54.179.16.108:8000/api/:path*"
+    },
+    {
+      "source": "/:page(game1|game2|game3|compare)",
+      "destination": "/index.html"
+    }
+  ]
+}
