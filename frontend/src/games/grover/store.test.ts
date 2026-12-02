@@ -201,6 +201,32 @@ describe("Grover matches", () => {
     ]);
   });
 
+  it("You vs Quantum: giving up loses and starts quantum's turn", async () => {
+    const target = await startMatch("user-quantum");
+    const g = useGrover.getState();
+    g.open((target + 1) % 128);
+    g.giveUp();
+    expect(useGrover.getState().ops).toEqual(quantumTurn(8));
+    g.open(target); // the search is over
+    expect(useGrover.getState().opened).toHaveLength(1);
+    await flush();
+    const result = matchResult(useGrover.getState())!;
+    expect(result.results[0]).toEqual({ competitor: "user", steps: 1, correct: false });
+    expect(result.winner).toBe("quantum");
+  });
+
+  it("skip runs the best circuit and measures; not while the player opens chests", async () => {
+    await startMatch("bot-quantum");
+    useGrover.getState().apply("oracle");
+    await flush();
+    useGrover.getState().skip();
+    expect(useGrover.getState().ops).toEqual(quantumTurn(8));
+
+    await startMatch("user-quantum");
+    useGrover.getState().skip();
+    expect(useGrover.getState().ops).toEqual([]);
+  });
+
   // The target is random, so these tests fix it; quantum's run then sends the fixed target to the backend.
   const startThreeWay = async (target: number) => {
     await startMatch("user-bot-quantum");

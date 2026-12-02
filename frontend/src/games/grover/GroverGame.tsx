@@ -224,17 +224,28 @@ export default function GroverGame() {
             ))}
             </div>
             <div className="flex flex-col gap-2 self-center sm:justify-self-start">
-              <button className="btn h-9 px-3 text-sm" onClick={s.undo} disabled={solving || s.ops.length === 0} aria-keyshortcuts="U">
-                {ICONS.undo} Undo
-              </button>
-              <button className="btn h-9 px-3 text-sm" onClick={s.reset} disabled={solving || s.ops.length === 0}>
-                {ICONS.reset} Reset
-              </button>
+              {solving ? (
+                <button className="btn h-9 px-3 text-sm" onClick={s.giveUp} disabled={found || !s.response || s.loading}>
+                  {ICONS.cross} Give up
+                </button>
+              ) : (
+                <>
+                  <button className="btn h-9 px-3 text-sm" onClick={s.undo} disabled={s.ops.length === 0} aria-keyshortcuts="U">
+                    {ICONS.undo} Undo
+                  </button>
+                  <button className="btn h-9 px-3 text-sm" onClick={s.reset} disabled={s.ops.length === 0}>
+                    {ICONS.reset} Reset
+                  </button>
+                  <button className="btn h-9 px-3 text-sm" onClick={s.skip} disabled={!canApply(s, "measure") || s.loading} title="Run the best circuit and measure">
+                    {ICONS.next} Skip
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
           <div className="min-w-0 max-lg:order-3">
-            <CoachCard mode={learn ? "learn" : "match"} picked={picked} lastOp={lastOp} rounds={rounds} optimal={optimal} chance={chance} measured={measured} target={s.target} size={size} opening={solving ? { opened: s.opened.length, found: userFound(s), bot: threeWay ? { opened: bot.length, found: botFound(s) } : undefined } : undefined} bot={!learn && !solving ? s.response?.classical?.steps : undefined} />
+            <CoachCard mode={learn ? "learn" : "match"} picked={picked} lastOp={lastOp} rounds={rounds} optimal={optimal} chance={chance} measured={measured} target={s.target} size={size} opening={solving ? { opened: s.opened.length, found: userFound(s), gaveUp: s.gaveUp, bot: threeWay ? { opened: bot.length, found: botFound(s) } : undefined } : undefined} bot={!learn && !solving ? s.response?.classical?.steps : undefined} />
           </div>
       </section>
 

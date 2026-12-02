@@ -1,4 +1,4 @@
-// Grover: treasure board of 2^n chests. Brightness (√p) and bar height (p) show each chest's probability
+// Grover: treasure board of 2^n chests. Brightness and glow (√p) show each chest's probability
 // (from the backend). In a match the probabilities are hidden, like on real hardware.
 
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
@@ -38,8 +38,6 @@ export function fitGrid(size: number, w: number, h: number): { cols: number; pit
 
 const NOTE = "absolute inset-x-0 bottom-1.5 m-0 text-center text-[13px] font-semibold text-ink-soft";
 
-// The cyan tint is data: its opacity is the chest's √p (--rel, inherited through <use>).
-const GLOW = { opacity: "calc(var(--rel) * 0.75)" } as CSSProperties;
 const BODY = <rect x="3" y="24" width="56" height="27" rx="3" className="fill-[#a8692f] stroke-[#5a3414]" strokeWidth="2" />;
 const STRAPS = (
   <>
@@ -60,7 +58,6 @@ function ChestSymbols() {
         <rect x="3" y="21" width="56" height="5" className="fill-[#5a3414]" />
         <rect x="25.5" y="17" width="11" height="13" rx="2" className="fill-gold stroke-gold-d" strokeWidth="1.5" />
         <path d="M31 21.5a1.6 1.6 0 1 1-.01 0ZM30.3 23h1.4v3h-1.4Z" className="fill-ink" />
-        <path d="M3 51V15Q3 4 31 4T59 15V51Z" fill="rgb(var(--glow))" style={GLOW} />
       </symbol>
       <symbol id="chest-open" viewBox="0 0 62 54">
         <path d="M7 2H55L59 17H3Z" className="fill-[#8a5424] stroke-[#5a3414]" strokeWidth="2" />
@@ -69,7 +66,6 @@ function ChestSymbols() {
         {STRAPS}
         <rect x="3" y="24" width="56" height="4" className="fill-[#5a3414]" />
         <rect x="26.5" y="27" width="9" height="9" rx="2" className="fill-gold stroke-gold-d" strokeWidth="1.5" />
-        <path d="M3 51V2H59V51Z" fill="rgb(var(--glow))" style={GLOW} />
       </symbol>
       <symbol id="chest-gold" viewBox="0 0 62 54">
         <use href="#chest-open" />
@@ -114,11 +110,11 @@ export default function Board({ n, probabilities, target, measured, hidden, onPi
           const byBot = botOpened.includes(i);
           const isOpen = byBot || opened.includes(i);
           const showsGold = i === target && (isOpen || i === measured);
-          // absolute √p scale: small chances stay visible, overshoot dims the target. A found treasure drops the tint so the gold shows.
+          // absolute √p scale: small chances stay visible, overshoot dims the target. A found treasure drops the glow so the gold shows.
           const rel = hidden || showsGold ? 0 : Math.sqrt(p);
           const cls = ["chest", isOpen && i !== target && "opened", byBot && "bot", i === target && "target", i === measured && "measured", i === measured && i === target && "z-10 motion-safe:animate-pop"].filter(Boolean).join(" ");
           const label = `Chest ${i} (${bin(i, n)})${hidden ? "" : `: ${pct(p)}`}${i === target ? ", treasure" : isOpen ? ", empty" : ""}${byBot ? " (opened by the bot)" : ""}`;
-          const style = { "--rel": rel.toFixed(4), "--p": (hidden ? 0 : p).toFixed(4) } as CSSProperties;
+          const style = { "--rel": rel.toFixed(4) } as CSSProperties;
           const art = (
             <svg viewBox="0 0 62 54" aria-hidden="true">
               <use href={showsGold ? "#chest-gold" : isOpen ? "#chest-open" : "#chest-closed"} />
@@ -131,7 +127,6 @@ export default function Board({ n, probabilities, target, measured, hidden, onPi
           ) : (
             <span key={i} className={cls} style={style} aria-label={label} title={label}>
               {art}
-              {!hidden && !showsGold && p >= 0.01 && <i className={`absolute bottom-[3px] left-1/2 h-[calc(var(--p)*(100%-6px))] w-[max(2px,14%)] -translate-x-1/2 rounded-xs transition-[height] duration-500 ease-out ${i === target ? "bg-target" : "bg-white"}`} />}
             </span>
           );
         })}

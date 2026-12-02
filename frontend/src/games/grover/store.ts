@@ -24,6 +24,8 @@ interface GroverState {
   error: string | null;
   /** You vs Quantum: the chests the player opened, in order. */
   opened: number[];
+  /** You vs Quantum: the player stopped opening chests (counts as not found). */
+  gaveUp: boolean;
 
   /** Setup screen done: show the intro. */
   configure: (settings: GameSettings) => void;
@@ -33,6 +35,10 @@ interface GroverState {
   apply: (op: GroverOp) => void;
   /** You vs Quantum: open one chest. Finding the treasure (you, or the bot in a 3-way match) starts quantum's turn. */
   open: (chest: number) => void;
+  /** You vs Quantum: stop searching; the player loses and quantum's turn starts. */
+  giveUp: () => void;
+  /** Player-driven circuit: replace it with the best circuit and measure. */
+  skip: () => void;
   undo: () => void;
   reset: () => void;
   /** Send the current op list again (e.g. after starting the backend). */
@@ -43,7 +49,7 @@ interface GroverState {
 
 const run = createRunner("grover");
 const rng = createRng();
-const IDLE = { mode: null, target: null, ops: [], okOps: [], response: null, loading: false, error: null, opened: [] };
+const IDLE = { mode: null, target: null, ops: [], okOps: [], response: null, loading: false, error: null, opened: [], gaveUp: false };
 
 export const useGrover = create<GroverState>()((set, get) => {
   /** Send the current op list; keeps the last good response while a new one loads. */
@@ -103,6 +109,19 @@ export const useGrover = create<GroverState>()((set, get) => {
       set({ opened: [...s.opened, chest] });
       // You vs Bot vs Quantum: the bot's reply turn is derived from `opened` (botChests), so it needs no state.
       if (searchOver(get())) setOps(quantumTurn(Number(s.response.meta.optimal_rounds)));
+    },
+
+    giveUp: () => {
+      const s = get();
+      if (!userSolves(s) || !s.response || searchOver(s)) return;
+      set({ gaveUp: true });
+      setOps(quantumTurn(Number(s.response.meta.optimal_rounds)));
+    },
+
+    skip: () => {
+      const s = get();
+      if (userSolves(s) || !s.response || !canApply(s, "measure")) return;
+      setOps(quantumTurn(Number(s.response.meta.optimal_rounds)));
     },
 
     // The player can't edit quantum's circuit when they solve it themselves.
@@ -205,8 +224,8 @@ export function botChests(s: Pick<GroverState, "mode" | "settings" | "opened" | 
 
 export const botFound = (s: Pick<GroverState, "mode" | "settings" | "opened" | "target">) => s.target !== null && botChests(s).includes(s.target);
 
-/** The classical search ends when the player or the bot opens the treasure. */
-export const searchOver = (s: Pick<GroverState, "mode" | "settings" | "opened" | "target">) => userFound(s) || botFound(s);
+/** The classical search ends when the player or the bot opens the treasure, or the player gives up. */
+export const searchOver = (s: Pick<GroverState, "mode" | "settings" | "opened" | "target" | "gaveUp">) => userFound(s) || botFound(s) || s.gaveUp;
 
 /** The finished match, or null while it's still being played. The winner rule lives in match.ts. */
 export function matchResult(s: Pick<GroverState, "mode" | "settings" | "ops" | "response" | "target" | "opened">): MatchResult | null {

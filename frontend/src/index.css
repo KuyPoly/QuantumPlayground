@@ -182,9 +182,10 @@
 
   /* The sandy deck the chests sit on: sand with faint boardwalk lines. */
   .deck { background: repeating-linear-gradient(0deg, transparent 0 27px, rgb(139 90 43 / 0.12) 27px 28px), var(--color-sand); }
-  /* A chest: the SVG drawing (Board.tsx); the cyan tint and halo are the chest's probability (data). */
+  /* A chest: the SVG drawing (Board.tsx); its brightness and cyan halo are the chest's probability (data, --rel = √p).
+     Brightness, not a cyan fill, so a likely chest still looks like a chest. */
   .chest { @apply relative block aspect-[62/54] rounded-[5px] p-0 transition-transform duration-150 ease-out; }
-  .chest > svg { @apply absolute inset-0 size-full overflow-visible; filter: drop-shadow(0 0 calc(var(--rel) * 7px) rgb(var(--glow))) drop-shadow(0 2px 0 rgb(90 55 20 / 0.3)); }
+  .chest > svg { @apply absolute inset-0 size-full overflow-visible; filter: brightness(calc(1 + var(--rel) * 0.45)) drop-shadow(0 0 calc(var(--rel) * 12px) rgb(var(--glow))) drop-shadow(0 2px 0 rgb(90 55 20 / 0.3)); }
   .chest.target { outline: 2px solid var(--color-gold-d); outline-offset: 1px; box-shadow: 0 0 10px 2px var(--color-target); }
   /* You vs Quantum: a chest the player opened and found empty. */
   .chest.opened { @apply opacity-85; }

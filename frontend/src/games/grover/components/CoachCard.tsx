@@ -16,7 +16,7 @@ export interface CoachState {
   target: number | null;
   size: number;
   /** You vs Quantum: how many chests the player opened, and whether they found the treasure. */
-  opening?: { opened: number; found: boolean; bot?: { opened: number; found: boolean } };
+  opening?: { opened: number; found: boolean; gaveUp?: boolean; bot?: { opened: number; found: boolean } };
   /** Bot vs Quantum: chests the classical bot opened (from the backend), shown after measuring. */
   bot?: number;
 }
@@ -35,12 +35,12 @@ export function hintFor(s: CoachState): Hint {
     return { kicker: "Learn mode", title: "Hide the treasure", body: `Pick any of the ${s.size} chests. You will watch Grover's search find it.`, next: "Click a chest on the board" };
 
   if (s.opening) {
-    const { opened, found, bot } = s.opening;
+    const { opened, found, gaveUp, bot } = s.opening;
     const yours = `You opened ${opened} chest${opened === 1 ? "" : "s"}`;
     const bots = bot ? ` The bot opened ${bot.opened} chest${bot.opened === 1 ? "" : "s"}, in order from chest 0.` : "";
-    if (!found && !bot?.found)
+    if (!found && !bot?.found && !gaveUp)
       return { kicker: "Your turn · classical search", title: bot ? "Take turns with the bot" : "Open chests to find the treasure", body: `${yours}.${bots} Opening chests one by one takes about ${s.size / 2} tries on average.`, next: "Click a chest on the board" };
-    const searched = found ? `${yours} to find it` : `The bot found it first, in chest ${s.target}`;
+    const searched = found ? `${yours} to find it` : bot?.found ? `The bot found it first, in chest ${s.target}` : `You gave up after ${opened} chest${opened === 1 ? "" : "s"}`;
     if (s.measured === null)
       return { kicker: "Quantum's turn", title: searched, body: `Now Grover's search runs the best circuit: ${s.optimal ?? "…"} rounds, one oracle call each.` };
     return {
@@ -90,11 +90,12 @@ export default function CoachCard(props: CoachState) {
     // A chat message from the Captain: message box (corner squared toward the avatar), avatar on the right.
     <div className="flex items-end gap-2" aria-live="polite">
       <div className="min-w-0 flex-1">
-        {/* Min height keeps short hints from shrinking the card; long hints grow it instead of scrolling. */}
-        <div className="flex min-h-47 flex-col gap-1 rounded-2xl rounded-br-sm border-3 border-wood-d bg-paper px-3.5 py-2.5 text-ink shadow-[var(--lip)]">
+        {/* Phone: min height, long hints grow the card. lg: fixed height, since this card sizes the grid row
+            above the board; a growing hint would resize the board on every step. Overflow scrolls the body. */}
+        <div className="flex min-h-47 flex-col gap-1 rounded-2xl rounded-br-sm border-3 border-wood-d bg-paper px-3.5 py-2.5 text-ink shadow-[var(--lip)] lg:h-52">
           <span className="self-start rounded-full bg-ink px-2.5 py-0.5 font-display text-xs font-semibold text-paper">Captain · {h.kicker}</span>
           <h3 key={h.title} className="m-0 text-base leading-tight font-bold motion-safe:animate-rise">{h.title}</h3>
-          <p className="m-0 text-sm">{h.body}</p>
+          <p className="m-0 text-sm lg:min-h-0 lg:overflow-y-auto">{h.body}</p>
           {h.next && <div className="mt-auto self-start rounded-lg bg-gold-l px-2.5 py-1 font-display text-[13px] font-medium text-[#7a4300] [&_b]:font-bold [&_b]:text-ink">{h.next}</div>}
         </div>
       </div>
