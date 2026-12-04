@@ -1,4 +1,4 @@
-// Grover: tabbed sidebar card with the live maths, the player's circuit (shared CircuitDiagram) and the matching Qiskit code.
+// Grover: tabbed sidebar card with the live maths, a histogram, the player's circuit (shared CircuitDiagram) and the matching Qiskit code.
 // The code mirrors backend/app/engine/games/grover.py.
 
 import { useState, type ReactNode } from "react";
@@ -15,6 +15,8 @@ interface Props {
   calls: number;
   /** Content of the Maths tab (live numbers from the game). */
   children: ReactNode;
+  /** Content of the Histogram tab. */
+  histogram: ReactNode;
 }
 
 /** Qiskit code that builds the same circuit the backend runs. */
@@ -51,12 +53,13 @@ export function qiskitCode(n: number, ops: GroverOp[], target: number | null): s
 
 const TABS = [
   { id: "maths", label: "Maths" },
+  { id: "histogram", label: "Histogram" },
   { id: "circuit", label: "Circuit" },
   { id: "code", label: "Code" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
-export default function CircuitCard({ n, ops, labels, target, calls, children }: Props) {
+export default function CircuitCard({ n, ops, labels, target, calls, children, histogram }: Props) {
   const [tab, setTab] = useState<Tab>("maths");
   const steps: DiagramStep[] = [
     { kind: "each", label: "H" },
@@ -66,17 +69,17 @@ export default function CircuitCard({ n, ops, labels, target, calls, children }:
   return (
     // lg: the card takes exactly the sidebar's leftover height, so each tab scrolls inside it, not the sidebar.
     <div className="card gap-2 p-4 lg:min-h-0 lg:flex-1">
-      <div className="grid grid-cols-3 gap-1.5" role="tablist" aria-label="Maths, circuit and code">
+      <div className="grid grid-cols-4 gap-1.5" role="tablist" aria-label="Maths, histogram, circuit and code">
         {TABS.map((t) => (
-          <button key={t.id} id={`grover-tab-${t.id}`} role="tab" aria-selected={tab === t.id} aria-controls="grover-tabpanel" className={`btn h-8 px-2 text-xs ${tab === t.id ? "pri" : "ghost"}`} onClick={() => setTab(t.id)}>
+          <button key={t.id} id={`grover-tab-${t.id}`} role="tab" aria-selected={tab === t.id} aria-controls="grover-tabpanel" className={`btn h-8 px-1 text-xs ${tab === t.id ? "pri" : "ghost"}`} onClick={() => setTab(t.id)}>
             {t.label}
           </button>
         ))}
       </div>
       <div id="grover-tabpanel" role="tabpanel" aria-labelledby={`grover-tab-${tab}`} className="flex min-h-0 flex-col gap-2 lg:flex-1">
-        {tab === "maths" ? (
+        {tab === "maths" || tab === "histogram" ? (
           // safe center: the dial + numbers sit mid-card, but scroll from the top when the card is short.
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto [justify-content:safe_center] motion-safe:animate-fade lg:flex-1">{children}</div>
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto [justify-content:safe_center] motion-safe:animate-fade lg:flex-1">{tab === "maths" ? children : histogram}</div>
         ) : (
           <>
             <span className="text-xs text-ink-soft">{calls} oracle call{calls === 1 ? "" : "s"}</span>
