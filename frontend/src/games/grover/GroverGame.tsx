@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { sfx } from "../../shared/ui/audio";
 import { bin, deg, pct } from "../../shared/ui/format";
 import GameSetup from "../../shared/ui/GameSetup";
+import Histogram from "../../shared/ui/Histogram";
 import Intro, { type IntroStep } from "../../shared/ui/Intro";
 import Lamp from "../../shared/ui/Lamp";
 import Menu, { ICONS } from "../../shared/ui/Menu";
@@ -14,7 +15,6 @@ import ArrowView from "./components/ArrowView";
 import Board from "./components/Board";
 import CircuitCard from "./components/CircuitCard";
 import CoachCard from "./components/CoachCard";
-import Histogram from "./components/Histogram";
 import RoundsPopup from "./components/RoundsPopup";
 import {
   botChests,
@@ -190,7 +190,7 @@ export default function GroverGame() {
             <CircuitCard n={n} ops={s.ops} labels={LABELS} target={showTarget ? s.target : null} calls={oracleCalls(s)}
               histogram={
                 bars.length > 0 ? (
-                  <Histogram values={bars} target={showTarget ? s.target : null} title={barsTitle} />
+                  <Histogram values={bars} target={showTarget ? s.target : null} title={barsTitle} noun="chests" label={(i) => `chest ${i}`} />
                 ) : (
                   <p className="m-0 text-center text-[12px] text-ink-soft">{learn && !picked ? "Pick a chest for the treasure first." : "No results yet."}</p>
                 )
