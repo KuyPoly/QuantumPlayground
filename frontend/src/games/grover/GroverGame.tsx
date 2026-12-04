@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { sfx } from "../../shared/ui/audio";
-import { deg, pct } from "../../shared/ui/format";
+import { bin, deg, pct } from "../../shared/ui/format";
 import GameSetup from "../../shared/ui/GameSetup";
 import Intro, { type IntroStep } from "../../shared/ui/Intro";
 import Lamp from "../../shared/ui/Lamp";
@@ -14,6 +14,7 @@ import ArrowView from "./components/ArrowView";
 import Board from "./components/Board";
 import CircuitCard from "./components/CircuitCard";
 import CoachCard from "./components/CoachCard";
+import Histogram from "./components/Histogram";
 import RoundsPopup from "./components/RoundsPopup";
 import {
   botChests,
@@ -107,6 +108,12 @@ export default function GroverGame() {
   const showTarget = learn || measured !== null || found; // match: hidden until found or measured
   const chance = learn ? targetChance(s) : null;
   const success = isMeasured(s) ? s.response?.success_rate : undefined;
+  // Histogram: shot counts after measuring (noisy if there is noise), otherwise the current probabilities.
+  const final = isMeasured(s) ? s.response?.final : undefined;
+  const counts = final?.noisy?.counts ?? final?.ideal?.counts;
+  const shots = Object.values(counts ?? {}).reduce((sum, c) => sum + c, 0);
+  const bars = shots > 0 ? Array.from({ length: size }, (_, i) => (counts![bin(i, n)] ?? 0) / shots) : probabilities(s);
+  const barsTitle = shots > 0 ? `${final?.noisy ? "Noisy" : "Ideal"} results, ${shots} shots` : "Chance per chest";
   const step = isMeasured(s) ? 3 : solving ? (found ? 1 : 0) : lastOp === "oracle" ? 1 : optimal !== null && rounds >= optimal ? 2 : 0;
 
   const act = (op: GroverOp) => {
@@ -180,7 +187,15 @@ export default function GroverGame() {
           </div>
 
           <div className="flex min-w-0 flex-col max-lg:order-2 lg:min-h-0">
-            <CircuitCard n={n} ops={s.ops} labels={LABELS} target={showTarget ? s.target : null} calls={oracleCalls(s)}>
+            <CircuitCard n={n} ops={s.ops} labels={LABELS} target={showTarget ? s.target : null} calls={oracleCalls(s)}
+              histogram={
+                bars.length > 0 ? (
+                  <Histogram values={bars} target={showTarget ? s.target : null} title={barsTitle} />
+                ) : (
+                  <p className="m-0 text-center text-[12px] text-ink-soft">{learn && !picked ? "Pick a chest for the treasure first." : "No results yet."}</p>
+                )
+              }
+            >
               <ArrowView theta={theta} rounds={rounds} optimal={optimal} />
               <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-1 [&_dd]:m-0 [&_dd]:border-l-3 [&_dd]:border-transparent [&_dd]:px-2 [&_dd]:py-px [&_dd]:font-math [&_dd]:text-[15px] [&_dt]:text-[12px] [&_dt]:text-ink-soft">
                 <dt>chests</dt>
