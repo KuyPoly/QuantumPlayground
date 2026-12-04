@@ -1,4 +1,4 @@
-// BV: tabbed card with the live maths, the player's circuit (shared CircuitDiagram) and the matching Qiskit code.
+// BV: tabbed card with the live maths, a histogram, the player's circuit (shared CircuitDiagram) and the matching Qiskit code.
 // Same layout as Treasure Hunt's CircuitCard. The code mirrors backend/app/engine/games/bv.py.
 
 import { useState, type ReactNode } from "react";
@@ -14,6 +14,8 @@ interface Props {
   calls: number;
   /** Content of the Maths tab (live numbers from the game). */
   children: ReactNode;
+  /** Content of the Histogram tab. */
+  histogram: ReactNode;
 }
 
 /** Qiskit code that builds the same circuit the backend runs. Short lines so it fits the card. */
@@ -40,28 +42,29 @@ export function qiskitCode(n: number, ops: BvOp[], secret: string | null): strin
 
 const TABS = [
   { id: "maths", label: "Maths" },
+  { id: "histogram", label: "Histogram" },
   { id: "circuit", label: "Circuit" },
   { id: "code", label: "Code" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
-export default function CircuitCard({ n, ops, labels, secret, calls, children }: Props) {
+export default function CircuitCard({ n, ops, labels, secret, calls, children, histogram }: Props) {
   const [tab, setTab] = useState<Tab>("maths");
   const steps = ops.map((op): DiagramStep => (op === "measure" ? { kind: "measure" } : op === "h_all" ? { kind: "each", label: "H" } : { kind: "block", label: labels[op], tone: "gold" }));
 
   return (
     // lg: the card takes exactly the leftover height, so each tab scrolls inside it.
     <div className="card gap-2 p-4 lg:min-h-0 lg:flex-1">
-      <div className="grid grid-cols-3 gap-1.5" role="tablist" aria-label="Maths, circuit and code">
+      <div className="grid grid-cols-4 gap-1.5" role="tablist" aria-label="Maths, histogram, circuit and code">
         {TABS.map((t) => (
-          <button key={t.id} id={`bv-tab-${t.id}`} role="tab" aria-selected={tab === t.id} aria-controls="bv-tabpanel" className={`btn h-8 px-2 text-xs ${tab === t.id ? "pri" : "ghost"}`} onClick={() => setTab(t.id)}>
+          <button key={t.id} id={`bv-tab-${t.id}`} role="tab" aria-selected={tab === t.id} aria-controls="bv-tabpanel" className={`btn h-8 px-1 text-xs ${tab === t.id ? "pri" : "ghost"}`} onClick={() => setTab(t.id)}>
             {t.label}
           </button>
         ))}
       </div>
       <div id="bv-tabpanel" role="tabpanel" aria-labelledby={`bv-tab-${tab}`} className="flex min-h-0 flex-col gap-2 lg:flex-1">
-        {tab === "maths" ? (
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto [justify-content:safe_center] motion-safe:animate-fade lg:flex-1">{children}</div>
+        {tab === "maths" || tab === "histogram" ? (
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto [justify-content:safe_center] motion-safe:animate-fade lg:flex-1">{tab === "maths" ? children : histogram}</div>
         ) : (
           <>
             <span className="text-xs text-ink-soft">

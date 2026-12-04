@@ -3,8 +3,9 @@
 
 import { useEffect, useState } from "react";
 import { sfx } from "../../shared/ui/audio";
-import { pct } from "../../shared/ui/format";
+import { bin, pct } from "../../shared/ui/format";
 import GameSetup from "../../shared/ui/GameSetup";
+import Histogram from "../../shared/ui/Histogram";
 import Intro, { type IntroStep } from "../../shared/ui/Intro";
 import Lamp from "../../shared/ui/Lamp";
 import Menu, { ICONS } from "../../shared/ui/Menu";
@@ -89,6 +90,13 @@ export default function BvGame() {
   const threeWay = solving && s.settings.match === "user-bot-quantum";
   const flip = (i: number) => s.secret && s.setSecret(s.secret.slice(0, i) + (s.secret[i] === "1" ? "0" : "1") + s.secret.slice(i + 1));
 
+  // Histogram: shot counts after measuring (noisy if there is noise), otherwise the current probabilities.
+  const final = isMeasured(s) ? s.response?.final : undefined;
+  const counts = final?.noisy?.counts ?? final?.ideal?.counts;
+  const shots = Object.values(counts ?? {}).reduce((sum, c) => sum + c, 0);
+  const bars = shots > 0 ? Array.from({ length: 2 ** n }, (_, i) => (counts![bin(i, n)] ?? 0) / shots) : probabilities(s);
+  const barsTitle = shots > 0 ? `${final?.noisy ? "Noisy" : "Ideal"} results, ${shots} shots` : "Chance per code";
+
   const act = (op: BvOp) => {
     sfx.click();
     s.apply(op);
@@ -156,7 +164,15 @@ export default function BvGame() {
         </div>
 
         <div className="flex min-w-0 flex-col max-lg:order-2 lg:min-h-0">
-          <CircuitCard n={n} ops={s.ops} labels={LABELS} secret={showSecret ? s.secret : null} calls={asked}>
+          <CircuitCard n={n} ops={s.ops} labels={LABELS} secret={showSecret ? s.secret : null} calls={asked}
+            histogram={
+              bars.length > 0 ? (
+                <Histogram values={bars} target={showSecret && s.secret ? parseInt(s.secret, 2) : null} title={barsTitle} noun="codes" label={(i) => bin(i, n)} />
+              ) : (
+                <p className="m-0 text-center text-[12px] text-ink-soft">No gates played yet.</p>
+              )
+            }
+          >
             <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2.5 gap-y-1 [&_dd]:m-0 [&_dd]:border-l-3 [&_dd]:border-transparent [&_dd]:px-2 [&_dd]:py-px [&_dd]:font-math [&_dd]:text-[15px] [&_dt]:text-[12px] [&_dt]:text-ink-soft">
               <dt>possible codes</dt>
               <dd>N = 2<sup>{n}</sup> = {2 ** n}</dd>
