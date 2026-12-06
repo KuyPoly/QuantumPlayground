@@ -17,6 +17,8 @@ interface Props {
   steps: DiagramStep[];
   /** Extra classes for the frame, e.g. to let it grow: the wires then spread to fill it (16–44px apart). */
   className?: string;
+  /** Draw a helper wire below the inputs, prepared with X then H; only blocks (the oracle) touch it. */
+  ancilla?: boolean;
 }
 
 // Geometry (px): label gutter, wire spacing range, column widths.
@@ -27,7 +29,7 @@ const SMALL = 28;
 const BLOCK = 56;
 const TONE = { gold: "fill-gold stroke-gold-d", wood: "fill-wood-l stroke-wood-d" };
 
-export default function CircuitDiagram({ qubits, steps, className = "" }: Props) {
+export default function CircuitDiagram({ qubits, steps, className = "", ancilla = false }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const [frame, setFrame] = useState({ w: 0, h: 0 });
 
@@ -48,11 +50,14 @@ export default function CircuitDiagram({ qubits, steps, className = "" }: Props)
 
   // A frame without a set height measures as the drawing itself, so the spacing stays put (no resize loop).
   // Rounded down so a sub-pixel overflow can't toggle a scrollbar on and off.
-  const row = Math.min(ROW_MAX, Math.max(ROW_MIN, Math.floor(frame.h / qubits)));
-  const wires = Array.from({ length: qubits }, (_, q) => row / 2 + q * row);
-  const height = qubits * row;
+  const total = qubits + (ancilla ? 1 : 0);
+  const row = Math.min(ROW_MAX, Math.max(ROW_MIN, Math.floor(frame.h / total)));
+  const all = Array.from({ length: total }, (_, q) => row / 2 + q * row);
+  const wires = all.slice(0, qubits);
+  const height = total * row;
   const xs: number[] = [];
-  let width = LABEL;
+  // The helper's X and H prep sits in front of the player's steps.
+  let width = LABEL + (ancilla ? 2 * SMALL : 0);
   for (const s of steps) {
     xs.push(width);
     width += s.kind === "block" ? BLOCK : SMALL;
@@ -72,13 +77,19 @@ export default function CircuitDiagram({ qubits, steps, className = "" }: Props)
 
   return (
     <div ref={scroller} className={`grid overflow-x-auto rounded-lg border-2 border-rule bg-paper p-2 ${className}`}>
-      <svg width={width} height={height} role="img" aria-label={`Circuit on ${qubits} qubits: ${steps.map((s) => s.label ?? "measure").join(", ")}`} className="m-auto block">
-        {wires.map((y, q) => (
+      <svg width={width} height={height} role="img" aria-label={`Circuit on ${qubits} qubits${ancilla ? " plus a helper" : ""}: ${steps.map((s) => s.label ?? "measure").join(", ")}`} className="m-auto block">
+        {all.map((y, q) => (
           <g key={q}>
             <text x="2" y={y + 3.5} className="fill-ink-soft font-mono text-[9.5px]">q{q}</text>
             <line x1={LABEL - 4} x2={width - 4} y1={y} y2={y} className="stroke-ink-soft" strokeWidth="1" />
           </g>
         ))}
+        {ancilla && (
+          <g>
+            {small(LABEL + SMALL / 2, all[qubits], "X")}
+            {small(LABEL + SMALL * 1.5, all[qubits], "H")}
+          </g>
+        )}
         {steps.map((s, i) =>
           s.kind === "block" ? (
             <g key={i} className="motion-safe:animate-fade">
