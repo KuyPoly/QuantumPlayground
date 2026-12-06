@@ -4,7 +4,7 @@
 import { create } from "zustand";
 import { createRunner, type RunResponse } from "../../shared/api/run";
 import { buildMatchResult, type MatchResult } from "../../shared/sim/match";
-import { createRng, randomInt } from "../../shared/sim/rng";
+import { quantumRandomInt } from "../../shared/api/random";
 import { useResults } from "../../shared/store/results";
 import type { GameSettings } from "../../shared/types";
 
@@ -30,7 +30,7 @@ interface GroverState {
   /** Setup screen done: show the intro. */
   configure: (settings: GameSettings) => void;
   /** Intro button chosen. A match gets a random hidden target; learn waits for pickTarget. */
-  begin: (mode: Mode) => void;
+  begin: (mode: Mode) => Promise<void>;
   pickTarget: (target: number) => void;
   apply: (op: GroverOp) => void;
   /** You vs Quantum: open one chest. Finding the treasure (you, or the bot in a 3-way match) starts quantum's turn. */
@@ -48,7 +48,6 @@ interface GroverState {
 }
 
 const run = createRunner("grover");
-const rng = createRng();
 const IDLE = { mode: null, target: null, ops: [], okOps: [], response: null, loading: false, error: null, opened: [], gaveUp: false };
 
 export const useGrover = create<GroverState>()((set, get) => {
@@ -81,11 +80,18 @@ export const useGrover = create<GroverState>()((set, get) => {
 
     configure: (settings) => set({ settings, ...IDLE }),
 
-    begin: (mode) => {
+    begin: async (mode) => {
       const { settings } = get();
       if (!settings) return;
-      const target = mode === "match" ? randomInt(rng, 2 ** settings.qubits) : null;
-      set({ ...IDLE, mode, target });
+      if (mode === "learn") {
+        set({ ...IDLE, mode }); // learn waits for pickTarget
+        return;
+      }
+      // A match hides the treasure in a chest picked by the backend's quantum random number circuit (H + measure).
+      set({ ...IDLE, mode, loading: true });
+      const target = await quantumRandomInt(2 ** settings.qubits);
+      if (get().mode !== mode || get().target !== null) return; // left or restarted while waiting
+      set({ target });
       void sync();
     },
 

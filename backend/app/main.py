@@ -3,7 +3,7 @@
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import bv, grover, noise, qft
+from app.api import bv, grover, noise, qft, qrng
 
 app = FastAPI(title="Quantum Playground API")
 
@@ -26,5 +26,6 @@ api.include_router(grover.router)
 api.include_router(bv.router)
 api.include_router(qft.router)
 api.include_router(noise.router)
+api.include_router(qrng.router)
 
 app.include_router(api)

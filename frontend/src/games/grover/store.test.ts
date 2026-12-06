@@ -10,6 +10,8 @@ import { botChests, canApply, matchResult, measuredChest, quantumTurn, roundChan
 // The backend isn't called: run() is a mock that answers with a response shaped like the real one.
 const run = vi.hoisted(() => vi.fn());
 vi.mock("../../shared/api/run", () => ({ createRunner: () => run }));
+// The hidden answer normally comes from the backend's H + measure circuit; here any number in range.
+vi.mock("../../shared/api/random", () => ({ quantumRandomInt: async (max: number) => Math.floor(Math.random() * max) }));
 
 function fakeResponse(body: { ops: string[]; target: number }): RunResponse {
   const probs = (p: number) => Array.from({ length: 128 }, (_, i) => (i === body.target ? p : (1 - p) / 127));
@@ -40,7 +42,7 @@ beforeEach(() => {
 
 describe("Grover store", () => {
   it("a match picks a hidden target in range and asks for the starting state", async () => {
-    useGrover.getState().begin("match");
+    await useGrover.getState().begin("match");
     const { target } = useGrover.getState();
     expect(target).toBeGreaterThanOrEqual(0);
     expect(target).toBeLessThan(128);
@@ -64,7 +66,7 @@ describe("Grover store", () => {
 
   it("sends the whole op list on every change; undo and reset shorten it", async () => {
     const g = useGrover.getState();
-    g.begin("match");
+    await g.begin("match");
     await flush();
     g.apply("oracle");
     g.apply("diffuser");
@@ -75,15 +77,16 @@ describe("Grover store", () => {
     expect(lastOps()).toEqual([]);
   });
 
-  it("buttons wait for the backend's first answer", () => {
-    useGrover.getState().begin("match");
+  it("buttons wait for the backend's first answer", async () => {
+    run.mockImplementation(() => new Promise(() => {})); // the backend never answers
+    await useGrover.getState().begin("match");
     useGrover.getState().apply("oracle"); // no response yet
     expect(useGrover.getState().ops).toEqual([]);
   });
 
   it("allows nothing after measure", async () => {
     const g = useGrover.getState();
-    g.begin("match");
+    await g.begin("match");
     await flush();
     g.apply("measure");
     g.apply("oracle");
@@ -91,7 +94,7 @@ describe("Grover store", () => {
   });
 
   it("stops at the backend's op limit, keeping room for measure", async () => {
-    useGrover.getState().begin("match");
+    await useGrover.getState().begin("match");
     await flush();
     const s = { ...useGrover.getState(), ops: Array(47).fill("oracle") };
     expect(canApply(s, "diffuser")).toBe(false);
@@ -100,14 +103,14 @@ describe("Grover store", () => {
 
   it("shows the backend error message", async () => {
     run.mockRejectedValueOnce(new Error("Start the backend to play"));
-    useGrover.getState().begin("match");
+    await useGrover.getState().begin("match");
     await flush();
     expect(useGrover.getState().error).toBe("Start the backend to play");
   });
 
   it("a failed click is undone, and Try again resends", async () => {
     const g = useGrover.getState();
-    g.begin("match");
+    await g.begin("match");
     await flush();
     run.mockRejectedValueOnce(new Error("Start the backend to play"));
     g.apply("oracle");
@@ -152,7 +155,7 @@ describe("Grover store", () => {
 describe("Grover matches", () => {
   const startMatch = async (match: "user-quantum" | "bot-quantum" | "user-bot-quantum") => {
     useGrover.getState().configure({ ...DEFAULT_SETTINGS, match });
-    useGrover.getState().begin("match");
+    await useGrover.getState().begin("match");
     await flush(); // the first response brings meta.optimal_rounds
     return useGrover.getState().target!;
   };

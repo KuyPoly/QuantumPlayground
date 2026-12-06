@@ -14,6 +14,8 @@ import { KEYS, TUNES, fold, noteName, noteNames, resonance, waveform } from "./t
 // The backend isn't called: run() is a mock that answers with a response shaped like the real one.
 const run = vi.hoisted(() => vi.fn());
 vi.mock("../../shared/api/run", () => ({ createRunner: () => run }));
+// The hidden answer normally comes from the backend's H + measure circuit; here any number in range.
+vi.mock("../../shared/api/random", () => ({ quantumRandomInt: async (max: number) => Math.floor(Math.random() * max) }));
 
 const N = 128;
 let answerBin = 0;
@@ -81,7 +83,7 @@ describe("tunes", () => {
 
 describe("QFT store", () => {
   it("a match picks a built-in tune and sends its notes with no ops", async () => {
-    q().begin("match");
+    await q().begin("match");
     expect(TUNES).toContain(q().tune);
     expect(lastBody()).toMatchObject({ n_qubits: 7, ops: [], tune: { notes: q().tune!.notes } });
     await flush();
@@ -111,8 +113,9 @@ describe("QFT store", () => {
     expect(lastBody().ops).toEqual([]);
   });
 
-  it("buttons wait for the backend's first answer", () => {
-    q().begin("match");
+  it("buttons wait for the backend's first answer", async () => {
+    run.mockImplementation(() => new Promise(() => {})); // the backend never answers
+    await q().begin("match");
     q().apply("qft_layer");
     expect(q().ops).toEqual([]);
   });
@@ -168,7 +171,7 @@ describe("QFT store", () => {
 
 describe("Bot vs Quantum", () => {
   it("the bot uses FFT by default; DFT can be picked only before play starts", async () => {
-    q().begin("match");
+    await q().begin("match");
     expect(lastBody().classical_algorithm).toBe("fft");
     await flush();
     q().setClassical("dft");
@@ -181,7 +184,7 @@ describe("Bot vs Quantum", () => {
   });
 
   it("measuring decides the race: 31 gates beat 896 FFT steps", async () => {
-    q().begin("match");
+    await q().begin("match");
     await flush();
     answerBin = q().tune!.notes[0];
     for (const op of correctOrder(7)) q().apply(op);
@@ -198,7 +201,7 @@ describe("Bot vs Quantum", () => {
 describe("You vs Bot vs Quantum (S-6)", () => {
   beforeEach(async () => {
     q().configure({ ...DEFAULT_SETTINGS, match: "user-bot-quantum" });
-    q().begin("match");
+    await q().begin("match");
     await flush();
   });
 
@@ -249,7 +252,7 @@ const useChord = () => useQft.setState({ tune: TUNES.find((t) => t.id === "chord
 describe("You vs Quantum: tuning forks and keys", () => {
   beforeEach(async () => {
     q().configure({ ...DEFAULT_SETTINGS, match: "user-quantum" });
-    q().begin("match");
+    await q().begin("match");
     await flush();
   });
 
@@ -331,7 +334,7 @@ describe("Saving results (S-5)", () => {
   };
 
   it("a finished match is saved once, with every competitor's steps", async () => {
-    q().begin("match");
+    await q().begin("match");
     await flush();
     await finish();
     q().retry(); // the same answer again must not save a second result
@@ -349,7 +352,7 @@ describe("Saving results (S-5)", () => {
 
   it("You vs Quantum saves the player's operations (tests × N)", async () => {
     q().configure({ ...DEFAULT_SETTINGS, match: "user-quantum" });
-    q().begin("match");
+    await q().begin("match");
     await flush();
     useChord();
     answerBin = 4;
@@ -362,14 +365,14 @@ describe("Saving results (S-5)", () => {
   });
 
   it("a decided match can't be undone, and Play again starts a fresh one", async () => {
-    q().begin("match");
+    await q().begin("match");
     await flush();
     await finish();
     q().undo();
     q().reset();
     expect(q().ops).toEqual(correctOrder(7));
 
-    q().begin("match"); // Play again
+    await q().begin("match"); // Play again
     expect(q().ops).toEqual([]);
     expect(q().struck).toEqual([]);
     expect(q().picked).toEqual([]);
