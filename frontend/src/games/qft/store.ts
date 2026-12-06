@@ -4,7 +4,7 @@
 import { create } from "zustand";
 import { createRunner, type RunResponse } from "../../shared/api/run";
 import { buildMatchResult, type MatchResult } from "../../shared/sim/match";
-import { createRng, randomInt } from "../../shared/sim/rng";
+import { quantumRandomInt } from "../../shared/api/random";
 import { useResults } from "../../shared/store/results";
 import type { GameSettings } from "../../shared/types";
 import { KEYS, TUNES, fold, type BuiltInTune } from "./tunes";
@@ -39,7 +39,7 @@ interface QftState {
   /** Setup screen done: show the intro. */
   configure: (settings: GameSettings) => void;
   /** Intro button chosen. A match gets a random hidden tune; learn starts with the first one. */
-  begin: (mode: Mode) => void;
+  begin: (mode: Mode) => Promise<void>;
   /** Learn mode only, before the first move. */
   pickTune: (id: string) => void;
   apply: (op: QftOp) => void;
@@ -62,7 +62,6 @@ interface QftState {
 }
 
 const run = createRunner("qft");
-const rng = createRng();
 const IDLE = { mode: null, tune: null, ops: [], okOps: [], response: null, loading: false, error: null, struck: [], picked: [], submitted: false, botDone: false };
 
 export const useQft = create<QftState>()((set, get) => {
@@ -97,10 +96,18 @@ export const useQft = create<QftState>()((set, get) => {
 
     configure: (settings) => set({ settings, ...IDLE }),
 
-    begin: (mode) => {
+    begin: async (mode) => {
       if (!get().settings) return;
-      const tune = mode === "match" ? TUNES[randomInt(rng, TUNES.length)] : TUNES[0];
-      set({ ...IDLE, mode, tune });
+      if (mode === "learn") {
+        set({ ...IDLE, mode, tune: TUNES[0] });
+        void sync();
+        return;
+      }
+      // A match hides a tune picked by the backend's quantum random number circuit (H + measure).
+      set({ ...IDLE, mode, loading: true });
+      const tune = TUNES[await quantumRandomInt(TUNES.length)];
+      if (get().mode !== mode || get().tune !== null) return; // left or restarted while waiting
+      set({ tune });
       void sync();
     },
 
