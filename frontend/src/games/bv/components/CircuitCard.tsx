@@ -68,14 +68,14 @@ export default function CircuitCard({ n, ops, labels, secret, calls, children, h
         ) : (
           <>
             <span className="text-xs text-ink-soft">
-              {calls} oracle call{calls === 1 ? "" : "s"} · helper qubit q{n} not drawn
+              {calls} oracle call{calls === 1 ? "" : "s"} · helper qubit q{n} starts in |−⟩
             </span>
             {tab === "code" ? (
               <pre className="m-0 max-h-72 min-h-0 overflow-auto rounded-lg bg-glass-2 p-3 font-mono text-[11.5px] leading-snug text-glass-t motion-safe:animate-fade lg:max-h-none lg:flex-1" aria-label="Qiskit code for this circuit">
                 <code>{qiskitCode(n, ops, secret)}</code>
               </pre>
             ) : (
-              <CircuitDiagram qubits={n} steps={steps} className="lg:flex-1" />
+              <CircuitDiagram qubits={n} steps={steps} ancilla className="lg:flex-1" />
             )}
           </>
         )}
